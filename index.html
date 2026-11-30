@@ -538,6 +538,10 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #ttsSpeed{flex:1;min-width:140px}
 #ttsAudio{width:100%;margin:6px 0}
 #ttsMsg.err{color:#B4372C}
+#ttsChip{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(var(--st-h,38px) + 16px + env(safe-area-inset-bottom,0px));z-index:21;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 110px);background:var(--ink);color:var(--paper);border-radius:18px;padding:5px 6px 5px 12px;font-size:12.5px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#ttsChip[hidden]{display:none}
+#ttsChipT{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#ttsChip button{flex:none;background:transparent;color:inherit;border:1px solid rgba(127,127,127,.5);border-radius:14px;padding:2px 9px;font-size:12px}
 #epMarkCv{width:56px;height:56px;border-radius:50%;border:1px solid var(--line)}
 .ep-cbtns{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:0}
 .btnlike{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13.5px;background:var(--paper)}
@@ -916,6 +920,8 @@ button.danger:disabled{opacity:.4}
     </div>
   </div>
 </div>
+
+<div id="ttsChip" hidden role="status"><span id="ttsChipT">오디오북 만드는 중…</span><button id="ttsChipOpen" type="button">열기</button><button id="ttsChipStop" type="button">멈추기</button></div>
 
 <div id="ttsDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ttsTitleH">
   <div class="sheet-box">
