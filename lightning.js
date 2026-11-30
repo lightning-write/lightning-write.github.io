@@ -878,7 +878,6 @@ function saveNote(){
 }
 $('#fragBtn').onclick = () => { openSheet('fragDlg'); renderFrags(); if(!narrow()) $('#note').focus(); };
 $('#noteSave').onclick = saveNote;
-$('#note').addEventListener('input', e => { if(!e.isComposing && /\n[ \t]*\n$/.test($('#note').value)) saveNote(); });
 
 /* ================= 스토밍: 브레인스토밍 → 8페이지즈 개요 → 인물표·연표 =================
    lt.storm = {brain, useMs, target, endroll, cur, out, hist, cast, time, sync, ctDirty, outAt, ctAt, view, at}
