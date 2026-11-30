@@ -23,13 +23,15 @@ const moved = (() => {
   try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
   return true;
 })();
-const prefs = Object.assign({font: $('#font').options[0].value, fs: 16, lh: 1.9, indent: true, focus: false, side: true, ls: 0, wrap: 'char'}, lsGet('prefs', {}));
+const prefs = Object.assign({font: $('#font').options[0].value, fs: 16, lh: 1.9, indent: true, tw: true, focus: false, side: true, ls: 0, wrap: 'char'}, lsGet('prefs', {}));
 prefs.ls = 0; prefs.wrap = 'char';  // 자간 0, 글자 단위 줄 나눔으로 고정
 const savePrefs = () => lsSet('prefs', prefs);
 function applyPrefs(){
   $('#font').value = prefs.font; if($('#font').selectedIndex < 0) $('#font').selectedIndex = 0;
   if(fsTarget !== 'sel'){ $('#fsize').value = prefs.fs; $('#fsVal').textContent = prefs.fs; } $('#lh').value = prefs.lh; $('#lhVal').textContent = String(Math.round(prefs.lh * 100) / 100);
   $('#indent').checked = prefs.indent;
+  $('#tw').checked = !!prefs.tw;
+  paper.classList.toggle('tw', !!prefs.tw);
   paper.style.setProperty('--font', $('#font').value);
   paper.style.setProperty('--fs', prefs.fs + 'px');
   paper.style.setProperty('--lh', prefs.lh);
@@ -419,6 +421,7 @@ $('#fsize').oninput = () => {
 };
 $('#lh').oninput = () => { prefs.lh = +$('#lh').value; savePrefs(); applyPrefs(); };
 $('#indent').onchange = () => { prefs.indent = $('#indent').checked; savePrefs(); applyPrefs(); };
+$('#tw').onchange = () => { prefs.tw = $('#tw').checked; savePrefs(); applyPrefs(); };
 
 $('#title').addEventListener('input', onEdit);
 /* 아래쪽 표시줄 높이를 재서 번개 단추가 그 위에 뜨게 한다(줄이 늘어도 겹치지 않게) */
@@ -479,6 +482,108 @@ paper.addEventListener('paste', e => {
   e.preventDefault();
   document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
 });
+
+/* ---------- 원고 맨 앞에서 백스페이스 ----------
+   지울 글이 없으면 아무 일도 하지 않는다. 그냥 두면 브라우저가 첫 문단 상자를 지워서,
+   커서가 들여쓰기 밖 맨 앞 칸으로 가고 그 뒤로 친 첫 문단이 들여쓰기 없이 써진다 */
+const BLOCK_RE = /^(DIV|P|H[1-6]|LI|UL|OL|BLOCKQUOTE)$/;
+const wsNode = n => n.nodeType === 3 && !n.nodeValue.trim();
+function atPaperStart(){
+  const s = getSelection(); if(!s.rangeCount || !s.isCollapsed) return false;
+  const r = s.getRangeAt(0), c = r.startContainer;
+  if(c === paper) return [...paper.childNodes].slice(0, r.startOffset).every(wsNode);
+  if(!paper.contains(c)) return false;
+  let top = c; while(top.parentNode !== paper) top = top.parentNode;
+  for(let n = top.previousSibling; n; n = n.previousSibling) if(!wsNode(n)) return false;
+  const pre = document.createRange(); pre.setStart(top, 0); pre.setEnd(c, r.startOffset);
+  const f = pre.cloneContents();
+  return f.textContent === '' && !f.querySelector('br,img');
+}
+paper.addEventListener('beforeinput', e => { if(e.inputType === 'deleteContentBackward' && atPaperStart()) e.preventDefault(); });
+/* 그래도 문단 상자 밖에 글이 놓이면(휴대폰 입력기, 전체 선택 후 지우기 등) 커서가 있는 자리를 문단 상자로 감싼다.
+   한글 조합 중에는 건드리지 않는다(조합이 깨짐) */
+function keepBlock(){
+  const s = getSelection(); if(!s.rangeCount) return;
+  const n = s.anchorNode, o = s.anchorOffset;
+  if(!n || (n !== paper && !paper.contains(n))) return;
+  const inl = x => x.nodeType === 3 || (x.nodeType === 1 && !BLOCK_RE.test(x.tagName));
+  let a, b;
+  if(n === paper){
+    if([...paper.children].some(x => BLOCK_RE.test(x.tagName))) return;
+    a = paper.firstChild; b = paper.lastChild;
+  } else {
+    let top = n; while(top.parentNode !== paper) top = top.parentNode;
+    if(!inl(top)) return;
+    a = b = top;
+    while(a.previousSibling && inl(a.previousSibling)) a = a.previousSibling;
+    while(b.nextSibling && inl(b.nextSibling)) b = b.nextSibling;
+  }
+  const d = document.createElement('div');
+  if(a){ paper.insertBefore(d, a); for(let x = a; x;){ const nx = x === b ? null : x.nextSibling; d.appendChild(x); x = nx; } }
+  else paper.appendChild(d);
+  if(!d.textContent && !d.querySelector('br')){ d.textContent = ''; d.appendChild(document.createElement('br')); }
+  if(n === paper || !d.contains(n)) s.collapse(d, 0); else s.collapse(n, o);
+}
+/* 백스페이스·Delete로 두 문단을 이으면 크롬이 뒤 문단 글을 <span style="text-indent: 1em">으로 감싸 남긴다(보이지는 않는 찌꺼기). 걷어 낸다 */
+function dropIndentSpans(){
+  const s = getSelection(); if(!s.rangeCount) return;
+  const n = s.anchorNode, o = s.anchorOffset;
+  if(!n || n === paper || !paper.contains(n)) return;
+  let top = n; while(top.parentNode !== paper) top = top.parentNode;
+  if(top.nodeType !== 1) return;
+  let moved = false;
+  for(const sp of top.querySelectorAll('span[style*="text-indent"]')){
+    sp.style.removeProperty('text-indent');
+    if((sp.getAttribute('style') || '').trim()) continue;
+    sp.removeAttribute('style');
+    if(sp.attributes.length) continue;
+    while(sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
+    sp.remove(); moved = true;
+  }
+  if(moved && n.isConnected) s.collapse(n, o);
+}
+paper.addEventListener('input', e => {
+  if(e.isComposing) return;
+  keepBlock();
+  if(/^delete/.test(e.inputType || '')) dropIndentSpans();
+});
+paper.addEventListener('compositionend', () => setTimeout(keepBlock, 0));
+
+/* ---------- 쓰는 줄을 화면 가운데에 (타자기 스크롤) ----------
+   글을 치거나 키보드로 커서를 옮기면, 커서가 있는 줄을 보이는 화면(휴대폰은 자판을 뺀 부분)의 가운데로 맞춘다.
+   마우스·손가락으로 누른 자리는 그대로 둔다. 글이 아직 가운데까지 내려오지 않았으면 위에서부터 쓴다. 서식 메뉴에서 끈다 */
+const scroller = $('#scroll');
+function caretBox(){
+  const s = getSelection(); if(!s.rangeCount) return null;
+  const n = s.focusNode, o = s.focusOffset;
+  if(!n || (n !== paper && !paper.contains(n))) return null;
+  const r = document.createRange(); r.setStart(n, o); r.collapse(true);
+  const rs = r.getClientRects(), rc = rs.length ? rs[rs.length - 1] : null;
+  if(rc && rc.height) return rc;
+  // 빈 줄처럼 커서 자리를 잴 수 없으면 그 자리 글 상자의 한 줄로
+  let el = n.nodeType === 1 ? (n.childNodes[o] || n.childNodes[o - 1] || n) : n.parentNode;
+  if(el && el.nodeType !== 1) el = el.parentNode;
+  if(el && el.nodeName === 'BR') el = el.parentNode;
+  if(!el || !el.getBoundingClientRect) return null;
+  const b = el.getBoundingClientRect(), lh = parseFloat(getComputedStyle(el).lineHeight) || b.height;
+  if(!b.height) return null;
+  return b.height <= lh * 1.5 ? b : (o === 0 ? {top: b.top, bottom: b.top + lh} : {top: b.bottom - lh, bottom: b.bottom});
+}
+function centerCaret(){
+  if(!prefs.tw || document.activeElement !== paper) return;
+  const rc = caretBox(); if(!rc) return;
+  const box = scroller.getBoundingClientRect(), vv = window.visualViewport;
+  const top = Math.max(box.top, vv ? vv.offsetTop : 0), bottom = Math.min(box.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
+  if(bottom - top < 80) return;
+  const d = (rc.top + rc.bottom) / 2 - (top + bottom) / 2;
+  if(Math.abs(d) > 2) scroller.scrollTop += d;
+}
+let twF = 0, navAt = 0;
+const twSoon = () => { if(!prefs.tw) return; cancelAnimationFrame(twF); twF = requestAnimationFrame(centerCaret); };
+paper.addEventListener('input', twSoon);
+paper.addEventListener('keydown', e => { if(/^(Arrow|Page|Home$|End$|Enter$|Backspace$|Delete$)/.test(e.key)) navAt = Date.now(); });
+document.addEventListener('selectionchange', () => { if(Date.now() - navAt < 400) twSoon(); });
+if(window.visualViewport) visualViewport.addEventListener('resize', () => { if(document.activeElement === paper) setTimeout(twSoon, 80); });
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') flush(); else Drive.soon(300); });
 window.addEventListener('pagehide', () => { flush(); });
 
