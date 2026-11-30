@@ -237,7 +237,7 @@ function gather(part){
 
 /* ================= 창 ================= */
 const dlg = $('#ttsDlg');
-let part = 'cur', busy = null, audioUrl = null, mp3 = null;
+let part = 'cur', busy = null, audioUrl = null, mp3 = null, mp3Info = '';   // mp3: 마지막으로 만든 MP3(창을 닫았다 열어도 남는다)
 const say = (t, err) => { const m = $('#ttsMsg'); m.textContent = t; m.classList.toggle('err', !!err); };
 const fmtTime = s => { s = Math.round(s); return s >= 60 ? Math.floor(s / 60) + '분 ' + (s % 60) + '초' : s + '초'; };
 function errText(e){
@@ -270,8 +270,14 @@ async function openTts(){
   $('#ttsVoice').value = lsGet('voice', 'F1');
   $('#ttsSpeed').value = lsGet('speed', 1.05); $('#ttsSpeedV').textContent = Number($('#ttsSpeed').value).toFixed(2) + '배';
   const st = lsGet('steps', 8); document.querySelectorAll('[data-tstep]').forEach(b => { const on = Number(b.dataset.tstep) === st; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  $('#ttsResult').hidden = true;
   dlg.hidden = false; renderPart();
+  if(mp3){   // 마지막으로 만든 MP3(창을 닫은 사이에 끝난 것 포함)
+    playBlob(mp3); $('#ttsSave').hidden = false;
+    say('지난번에 만든 MP3가 있습니다 · ' + mp3Info + ' · 다시 만들면 바뀝니다.');
+    $('#ttsDrop').hidden = !(await haveModel());
+    return;
+  }
+  $('#ttsResult').hidden = true;
   say(eng ? '목소리 모델이 열려 있습니다 · ' + (eng.ep === 'webgpu' ? 'WebGPU' : 'WASM(느림)') : (await haveModel()) ? '목소리 모델이 이 기기에 있습니다.' : '처음 한 번 목소리 모델(수백 MB)을 받아 이 기기에 둡니다. 와이파이에서 하세요. 원고 글은 기기 밖으로 나가지 않습니다.');
   $('#ttsDrop').hidden = !(await haveModel());
 }
@@ -325,13 +331,16 @@ $('#ttsGo').onclick = async () => {
     });
     const sr = eng.cfg.ae.sample_rate, secs = f32.length / sr;
     say('MP3로 바꾸는 중…');
-    mp3 = await toMp3(f32, sr, p => say('MP3로 바꾸는 중 · ' + Math.round(p * 100) + '%'));
-    say('다 만들었습니다 · 길이 ' + fmtTime(secs) + ' · 만드는 데 ' + fmtTime((Date.now() - t0) / 1000) + ' · ' + (eng.ep === 'webgpu' ? 'WebGPU' : 'WASM') + ' · ' + mb(mp3.size));
+    mp3 = await toMp3(f32, sr, p => say('MP3로 바꾸는 중 · ' + Math.round(p * 100) + '%'));   // 이 단계는 창을 닫아도 끝까지 간다
+    mp3Info = '길이 ' + fmtTime(secs) + ' · 만드는 데 ' + fmtTime((Date.now() - t0) / 1000) + ' · ' + (eng.ep === 'webgpu' ? 'WebGPU' : 'WASM') + ' · ' + mb(mp3.size);
+    say('다 만들었습니다 · ' + mp3Info);
     $('#ttsSave').hidden = false; playBlob(mp3);
+    if(dlg.hidden) W.notice('오디오북 MP3를 다 만들었습니다 · ' + mp3Info, 'MP3 받기', () => { $('#notice').hidden = true; saveMp3(); });
   }catch(e){ say(e.message === CANCEL ? '멈췄습니다.' : errText(e), e.message !== CANCEL); }
   $('#ttsDrop').hidden = !(await haveModel());
 };
-$('#ttsSave').onclick = () => { if(mp3) W.download(String(W.titleVal() || '원고').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) + ' (시험 낭독).mp3', mp3); };
+function saveMp3(){ if(mp3) W.download(String(W.titleVal() || '원고').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) + ' (시험 낭독).mp3', mp3); }
+$('#ttsSave').onclick = saveMp3;
 $('#ttsDrop').onclick = async () => {
   if(busy) return;
   const b = $('#ttsDrop');
