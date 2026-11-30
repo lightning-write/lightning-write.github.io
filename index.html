@@ -601,6 +601,7 @@ button.danger:disabled{opacity:.4}
         <button id="openBtn" class="icon" data-pop="openPop" aria-haspopup="true" aria-expanded="false" title="불러오기" aria-label="불러오기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
         <button id="exportBtn" class="icon" data-pop="exportMenu" aria-haspopup="true" aria-expanded="false" title="저장·내보내기" aria-label="저장·내보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
         <span class="sep"></span>
+        <button id="boltSw" class="icon" type="button" data-tip="lightning" data-tip-d="번개가 꺼져 있습니다. 누르면 오른쪽 아래에 번개 단추가 나옵니다" aria-pressed="false" aria-label="lightning: 번개 꺼짐. 누르면 켬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5 5 13.5h6.2L10.5 21.5 19 10.5h-6.4z" stroke-linejoin="round"/></svg></button>
         <button id="lenBtn" class="icon" data-tip="block" data-tip-d="번개 한 번에 한두 문장이 나옵니다. 누르면 한 문단(blocks)으로" aria-label="block: 한두 문장. 누르면 blocks로"><svg id="lenIcS" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16M4 14h9"/></svg><svg id="lenIcP" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M4 6h16M4 10h16M4 14h16M4 18h9"/></svg></button>
         <button id="tidyBtn" class="icon" data-tip="build" data-tip-d="쓴 데까지 맞춤법·띄어쓰기·군더더기를 정리합니다. 바뀐 곳을 보고 받을 것만 고릅니다" aria-label="build: 쓴 데까지 정리"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 4.5 6 6-2.5 2.5-6-6z"/><path d="M12.2 8.2 4.4 16a1.6 1.6 0 0 0 2.3 2.3l7.8-7.8"/></svg></button>
         <button id="fragBtn" class="icon" data-tip="bricks" data-tip-d="떠오른 소재를 모아 두는 조각함. 번개와 build가 꼭 맞는 자리에만 씁니다" aria-label="bricks: 조각함"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/></svg><span id="fragN" class="badge"></span></button>
@@ -743,12 +744,11 @@ button.danger:disabled{opacity:.4}
   </div>
 </div>
 
-<button id="boltBtn" type="button" data-tip="번개" data-tip-d="커서 자리에서 이어 씁니다. Ctrl+Enter로도 됩니다" aria-label="번개로 이어 쓰기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5 5 13.5h6.2L10.5 21.5 19 10.5h-6.4z"/></svg></button>
+<button id="boltBtn" type="button" hidden data-tip="번개" data-tip-d="커서 자리에서 이어 씁니다" aria-label="번개로 이어 쓰기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2.5 5 13.5h6.2L10.5 21.5 19 10.5h-6.4z"/></svg></button>
 <div id="live" hidden role="status"><span id="liveText">쓰는 중…</span><button id="stopBtn" type="button">멈추기</button></div>
 <div id="sug" hidden role="toolbar" aria-label="번개 문장">
-  <button id="sugAgain" type="button" title="이 문장을 지우고 다른 방향으로 다시 받기">다른 걸로</button>
   <button id="sugKeep" type="button" title="밑줄을 지우고 내 문장으로 두기">내 문장으로</button>
-  <button id="sugDrop" type="button" title="이 문장을 지우기 (Esc)">빼기</button>
+  <button id="sugDrop" type="button" title="이 문장을 지우기 (Esc). 지운 방향은 기억해 다음 번개는 다른 길로 씁니다">빼기</button>
 </div>
 
 <div id="tidyDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="tidyTitle">
@@ -825,7 +825,7 @@ button.danger:disabled{opacity:.4}
       <p><span class="seg" role="group" aria-label="번개 속도"><button class="seg-b" type="button" data-tier="fast">빠르게</button><button class="seg-b" type="button" data-tier="mid">보통</button><button class="seg-b" type="button" data-tier="deep">공들여</button></span> <span class="hint">번개는 빠르게·보통이면 거의 생각하지 않고 바로 씁니다. 공들여는 조금 생각한 뒤 씁니다. build·스토밍은 단계마다 생각을 더 합니다</span></p>
       <h3>번개 치는 법</h3>
       <p><label class="ai-chk"><input id="aiSmartQ" type="checkbox"> 직접 칠 때 따옴표를 굽은 모양으로 바꿉니다: " → “ ”, ' → ‘ ’, &lt;제목&gt; → 〈제목〉, &lt;&lt;제목&gt;&gt; → 《제목》</label></p>
-      <p class="hint">번개는 오른쪽 아래 번개 단추로 칩니다. PC에서는 Ctrl+Enter(맥은 ⌘+Enter)도 됩니다. 엔터는 몇 번을 눌러도 줄만 바뀝니다. 나온 문장은 점선 밑줄이 있고, 고쳐 쓰면 밑줄이 사라집니다.</p>
+      <p class="hint">번개는 툴바의 번개 아이콘(lightning)으로 켜고 끕니다. 켜면 오른쪽 아래에 번개 단추가 나오고, 그 단추로만 칩니다. 키보드로는 치지 않습니다. 나온 문장은 점선 밑줄이 있고, 고쳐 쓰면 밑줄이 사라집니다.</p>
       <h3>알아 둘 점</h3>
       <p class="hint">무료 등급으로 보낸 글은 구글이 제품 개선에 쓸 수 있고, 사람이 읽을 수도 있다고 약관에 적혀 있습니다(유료 등급은 쓰지 않음). 초고를 쓰는 데에는 쓰되, 그 점은 알고 쓰세요. 번개는 커서 앞 3,000자 안팎과 조각·개요를, build는 정리할 부분과 앞뒤 문맥을, 스토밍은 브레인스토밍과 원고 발췌를 보냅니다.</p>
       <p><button id="aiForget" type="button" class="ghost" hidden>이 기기에서 키 지우기</button></p>

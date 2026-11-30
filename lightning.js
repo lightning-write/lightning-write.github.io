@@ -27,7 +27,7 @@ document.addEventListener('wongo:ailast', e => {
   const t = r.think ? r.think.replace(/[{}"]/g, '').replace(/thinking/, '생각 ').replace(':', ' ') : '생각 설정 없음';
   el.textContent = '마지막 호출: ' + r.model + ' · ' + (r.error ? (r.error === 'timeout' ? '시간 초과 ' + r.total + '초' : '오류 ' + r.error) : '첫 글 ' + (r.ttfb == null ? '-' : r.ttfb + '초') + ' · 전체 ' + r.total + '초') + ' · ' + t + (r.thoughts != null ? ' · 생각 토큰 ' + r.thoughts : '');
 });
-const prefs = Object.assign({len: 'short', tier: 'mid', smartq: true}, lsGet('prefs', {}));
+const prefs = Object.assign({len: 'short', tier: 'mid', smartq: true, bolt: false}, lsGet('prefs', {}));
 delete prefs.enter2;   // 옛 판의 「엔터 두 번으로 번개」 설정 (2026-11-30에 기능을 뺌)
 const savePrefs = () => lsSet('prefs', prefs);
 /* ================= 글 종류 (원고마다 lt.kind) =================
@@ -84,7 +84,23 @@ function renderPrefs(){
   $('#lenIcS').toggleAttribute('hidden', para); $('#lenIcP').toggleAttribute('hidden', !para);
   document.querySelectorAll('[data-tier]').forEach(x => { const on = x.dataset.tier === prefs.tier; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   $('#aiSmartQ').checked = !!prefs.smartq;
+  renderBoltSw();
 }
+/* 번개 켜고 끄기: 켜면 오른쪽 아래 번개 단추가 나오고, 그 단추로만 번개를 친다 (기기마다 기억) */
+function renderBoltSw(){
+  const on = !!prefs.bolt, sw = $('#boltSw');
+  sw.setAttribute('aria-pressed', String(on));
+  sw.dataset.tipD = on ? '번개가 켜져 있습니다. 오른쪽 아래 번개 단추로 칩니다. 누르면 끕니다' : '번개가 꺼져 있습니다. 누르면 오른쪽 아래에 번개 단추가 나옵니다';
+  sw.setAttribute('aria-label', on ? 'lightning: 번개 켜짐. 누르면 끔' : 'lightning: 번개 꺼짐. 누르면 켬');
+  $('#boltBtn').hidden = !on;
+}
+$('#boltSw').addEventListener('pointerdown', e => e.preventDefault());
+$('#boltSw').onclick = () => {
+  prefs.bolt = !prefs.bolt; savePrefs();
+  if(!prefs.bolt){ stopGen(); hideSug(); }
+  renderBoltSw();
+};
+renderBoltSw();
 $('#lenBtn').onclick = () => { prefs.len = prefs.len === 'para' ? 'short' : 'para'; savePrefs(); renderPrefs(); toast(prefs.len === 'para' ? 'blocks · 번개 한 번에 한 문단' : 'block · 번개 한 번에 한두 문장', 2200); };
 document.querySelectorAll('[data-tier]').forEach(b => { b.onclick = () => { prefs.tier = b.dataset.tier; savePrefs(); renderPrefs(); }; });
 $('#aiSmartQ').onchange = () => { prefs.smartq = $('#aiSmartQ').checked; savePrefs(); };
@@ -372,7 +388,7 @@ function stopGen(){ if(gen) gen.ctl.abort(); }
 $('#stopBtn').onclick = stopGen;
 
 async function bolt(){
-  if(gen || !W.cur()) return;
+  if(gen || !W.cur() || !prefs.bolt) return;
   if(!AI.hasKey()){ openAi('번개를 치려면 먼저 Gemini API 키가 필요합니다. 무료로 받을 수 있습니다.'); return; }
   if(!$('#tidyDlg').hidden) return;
   if(lastSug && (!lastSug.span.isConnected || !norm(lastSug.span.textContent))){ addRej(lastSug.key, lastSug.text); lastSug = null; }
@@ -465,7 +481,6 @@ function dropSug(reject){
   }
   lastSug = null; hideSug(); W.onEdit();
 }
-$('#sugAgain').onclick = () => { dropSug(true); bolt(); };
 $('#sugDrop').onclick = () => dropSug(true);
 $('#sugKeep').onclick = () => {
   if(lastSug && lastSug.span.isConnected){
@@ -536,10 +551,6 @@ paper.addEventListener('input', e => {
 const SHEETS = ['tidyDlg', 'fragDlg', 'stormDlg', 'aiDlg'];
 const sheetOpen = () => SHEETS.find(id => !$('#' + id).hidden) || null;
 document.addEventListener('keydown', e => {
-  if((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.isComposing){
-    if(sheetOpen() || !$('#drvDlg').hidden) return;
-    e.preventDefault(); e.stopPropagation(); bolt(); return;
-  }
   if(e.key === 'Escape'){
     if(gen){ e.preventDefault(); e.stopPropagation(); stopGen(); return; }
     if(!$('#sug').hidden && lastSug){ e.preventDefault(); e.stopPropagation(); dropSug(true); return; }
