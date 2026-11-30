@@ -1085,6 +1085,28 @@ const Drive = (() => {
     const f = await find("'" + root + "' in parents and trashed=false and appProperties has { key='kind' and value='profile' }", 'id,version');
     return f[0] || null;
   }
+  /* 오디오북(tts.js): LWRITE/오디오북/「원고 제목」 폴더에 장마다 MP3 하나. 같은 원고(wpId)·같은 장(ch)은 그 파일을 고쳐 쓰고,
+     원고 제목이 바뀌었으면 새 제목 폴더로 옮긴다. 사람마다 자기 드라이브 */
+  async function audioDir(title){
+    const f = await ensureFolders();
+    if(!f.audio) f.audio = await folder('오디오북', f.root);
+    return folder(safeName(title).slice(0, 100), f.audio);
+  }
+  const audio = {
+    ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false,
+    async put(msId, ch, title, name, blob){
+      if(!tokenOk()) throw {code: 'auth'};
+      const dir = await audioDir(title), k = String(msId).slice(0, 100).replace(/'/g, '');
+      const ex = await find("trashed=false and appProperties has { key='kind' and value='audio' } and appProperties has { key='wpId' and value='" + k + "' } and appProperties has { key='ch' and value='" + ch + "' }", 'id,parents');
+      if(ex.length){
+        const f = ex[0], r = await uploadBig(f.id, {name}, blob, 'audio/mpeg');
+        const old = (f.parents || []).filter(x => x !== dir);
+        if(old.length || !(f.parents || []).includes(dir)) await patch(f.id, {}, '&addParents=' + dir + (old.length ? '&removeParents=' + old.join(',') : ''));
+        return r;
+      }
+      return uploadBig(null, {name, parents: [dir], mimeType: 'audio/mpeg', appProperties: {kind: 'audio', wpId: k, ch: String(ch)}}, blob, 'audio/mpeg');
+    }
+  };
   const profile = {
     ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false,
     get: profileFind,   // {id, version} | null
@@ -1242,7 +1264,7 @@ const Drive = (() => {
       if(CID && navigator.onLine !== false) loadGis().catch(() => {});  // 로그인 창이 막히지 않도록 미리 불러 둠
       if(CID && wanted) sync();
     },
-    soon, sync, saveHwpx, saveFile, errorText, render, busy: () => running, profile,
+    soon, sync, saveHwpx, saveFile, errorText, render, busy: () => running, profile, audio,
     lib: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, ensureLib, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
     connected: () => !!CID && wanted && tokenOk(),
     /* 드라이브의 원고(동기화 자료)와 이 앱이 만든 한글 파일을 모두 휴지통으로. 휴지통에서 30일 동안 되살릴 수 있다 */

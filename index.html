@@ -537,6 +537,15 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .tts-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #ttsSpeed{flex:1;min-width:140px}
 #ttsAudio{width:100%;margin:6px 0}
+#ttsChaps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+#ttsChaps li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line)}
+#ttsChaps li:last-child{border-bottom:0}
+.tts-ct{flex:1;min-width:0}
+.tts-ct b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tts-ct small{display:block}
+.tts-cb{flex:none;display:flex;gap:2px}
+.tts-cb button{width:30px;height:30px;padding:0}
+.tts-all{margin:4px 0}
 #ttsMsg.err{color:#B4372C}
 #ttsChip{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(var(--st-h,38px) + 16px + env(safe-area-inset-bottom,0px));z-index:21;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 110px);background:var(--ink);color:var(--paper);border-radius:18px;padding:5px 6px 5px 12px;font-size:12.5px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #ttsChip[hidden]{display:none}
@@ -696,7 +705,7 @@ button.danger:disabled{opacity:.4}
     <label id="convBtn" for="convIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 편을 고르면 한 권으로 묶습니다(소설집·자료집)">이 기기에서</label>
     <button id="convDrive" class="mi" role="menuitem" title="HWP·HWPX·DOCX·TXT와 구글 문서">드라이브에서</button>
     <hr>
-    <button id="exTts" class="mi" role="menuitem">오디오북 시험판 (.mp3)<small>원고 일부를 기기 안에서 목소리로 읽혀 MP3로. 처음 한 번 목소리 모델을 받습니다</small></button>
+    <button id="exTts" class="mi" role="menuitem">오디오북 (.mp3)<small>원고를 장마다 기기 안에서 목소리로 읽혀 MP3로. 처음 한 번 목소리 모델을 받습니다</small></button>
     <hr>
     <button id="exBackup" class="mi" role="menuitem">모든 원고 백업 (.json)<small>이 기기에 저장. 다른 기기·앱으로 옮길 때</small></button>
   </div>
@@ -925,23 +934,24 @@ button.danger:disabled{opacity:.4}
 
 <div id="ttsDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ttsTitleH">
   <div class="sheet-box">
-    <header class="sheet-head"><h2 id="ttsTitleH">오디오북 시험판 (MP3)</h2><button id="ttsClose" class="ghost" type="button">닫기</button></header>
+    <header class="sheet-head"><h2 id="ttsTitleH">오디오북 (MP3)</h2><button id="ttsClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body ai-body">
-      <p class="hint">Supertonic 3 목소리로 원고 일부를 이 기기 안에서 읽혀 MP3로 만듭니다. 시험판이라 한 번에 3,000자까지 읽습니다.</p>
-      <h3>읽을 부분</h3>
-      <p><span class="seg" role="group" aria-label="읽을 부분"><button class="seg-b" type="button" data-tpart="sel">고른 부분</button><button class="seg-b" type="button" data-tpart="cur">커서부터</button><button class="seg-b" type="button" data-tpart="top">처음부터</button></span></p>
-      <p id="ttsPeek" class="hint"></p>
+      <p class="hint">Supertonic 3 목소리로 원고를 이 기기 안에서 읽혀 장마다 MP3로 만듭니다. 창을 닫아도 뒤에서 계속 만들고, 끊겨도 멈춘 데서 이어 갑니다. 퇴고한 뒤 다시 만들면 바뀐 문장만 새로 만듭니다.</p>
       <h3>목소리</h3>
-      <p class="tts-row"><select id="ttsVoice" aria-label="목소리"><option value="F1">여성 1</option><option value="F2">여성 2</option><option value="F3">여성 3</option><option value="F4">여성 4</option><option value="F5">여성 5</option><option value="M1">남성 1</option><option value="M2">남성 2</option><option value="M3">남성 3</option><option value="M4">남성 4</option><option value="M5">남성 5</option></select> <button id="ttsTry" type="button">첫 문장 들어 보기</button></p>
+      <p class="tts-row"><select id="ttsVoice" aria-label="목소리"><option value="F1">여성 1</option><option value="F2">여성 2</option><option value="F3">여성 3</option><option value="F4">여성 4</option><option value="F5">여성 5</option><option value="M1">남성 1</option><option value="M2">남성 2</option><option value="M3">남성 3</option><option value="M4">남성 4</option><option value="M5">남성 5</option></select> <button id="ttsTry" type="button" title="커서가 있는 문단의 첫 문장">첫 문장 들어 보기</button> <button id="ttsSel" type="button" title="원고에서 고른 부분(3,000자까지)">고른 부분 듣기</button></p>
       <h3>빠르기</h3>
       <p class="tts-row"><input id="ttsSpeed" type="range" min="0.8" max="1.4" step="0.05" value="1.05" aria-label="빠르기"> <span id="ttsSpeedV" class="hint">1.05배</span></p>
       <h3>품질</h3>
-      <p><span class="seg" role="group" aria-label="품질"><button class="seg-b" type="button" data-tstep="5">빠르게</button><button class="seg-b" type="button" data-tstep="8">보통</button><button class="seg-b" type="button" data-tstep="16">공들여</button></span> <span class="hint">공들일수록 오래 걸립니다</span></p>
-      <div id="ttsResult" hidden><audio id="ttsAudio" controls preload="auto"></audio><p><button id="ttsSave" type="button" class="primary" hidden>MP3 받기</button></p></div>
+      <p><span class="seg" role="group" aria-label="품질"><button class="seg-b" type="button" data-tstep="5">빠르게</button><button class="seg-b" type="button" data-tstep="8">보통</button><button class="seg-b" type="button" data-tstep="16">공들여</button></span> <span class="hint">공들일수록 오래 걸립니다. 목소리·빠르기·품질을 바꾸면 새로 만들어야 합니다</span></p>
+      <h3>장 <small id="ttsSum" class="hint"></small></h3>
+      <p class="tts-all"><label class="ai-chk"><input id="ttsAll" type="checkbox"> 모두 고르기</label></p>
+      <ol id="ttsChaps"></ol>
+      <p id="ttsDrv" class="hint"></p>
+      <div id="ttsResult" hidden><p id="ttsNow" class="hint"></p><audio id="ttsAudio" controls preload="auto"></audio></div>
       <p id="ttsMsg" class="hint ai-msg" aria-live="polite"></p>
-      <p><button id="ttsDrop" type="button" class="ghost" hidden>이 기기의 목소리 모델 지우기</button></p>
+      <p class="tts-row"><button id="ttsWipe" type="button" class="ghost">이 원고의 만든 소리 지우기</button><button id="ttsDrop" type="button" class="ghost" hidden>목소리 모델 지우기</button> <span id="ttsUse" class="hint"></span></p>
     </div>
-    <footer class="sheet-foot"><span><button id="ttsStop" type="button" hidden>멈추기</button></span><button id="ttsGo" class="primary" type="button">MP3 만들기</button></footer>
+    <footer class="sheet-foot"><span><button id="ttsStop" type="button" hidden>멈추기</button><button id="ttsResume" type="button" hidden>이어 만들기</button> <button id="ttsQuit" type="button" class="ghost" hidden>그만두기</button></span><button id="ttsGo" class="primary" type="button">고른 장 만들기</button></footer>
   </div>
 </div>
 
