@@ -86,13 +86,14 @@ function renderPrefs(){
   $('#aiSmartQ').checked = !!prefs.smartq;
   renderBoltSw();
 }
-/* 번개 켜고 끄기: 켜면 오른쪽 아래 번개 단추가 나오고, 그 단추로만 번개를 친다 (기기마다 기억) */
+/* 번개 켜고 끄기: 켜면 오른쪽 아래 번개 단추와 block/blocks가 나오고, 그 단추로만 번개를 친다 (기기마다 기억) */
 function renderBoltSw(){
   const on = !!prefs.bolt, sw = $('#boltSw');
   sw.setAttribute('aria-pressed', String(on));
   sw.dataset.tipD = on ? '번개가 켜져 있습니다. 오른쪽 아래 번개 단추로 칩니다. 누르면 끕니다' : '번개가 꺼져 있습니다. 누르면 오른쪽 아래에 번개 단추가 나옵니다';
   sw.setAttribute('aria-label', on ? 'lightning: 번개 켜짐. 누르면 끔' : 'lightning: 번개 꺼짐. 누르면 켬');
   $('#boltBtn').hidden = !on;
+  $('#lenBtn').hidden = !on;   // block/blocks는 번개 길이만 정하므로 번개가 꺼져 있으면 숨김
 }
 $('#boltSw').addEventListener('pointerdown', e => e.preventDefault());
 $('#boltSw').onclick = () => {
