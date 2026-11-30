@@ -1030,8 +1030,9 @@ function drawCover(cv, title, mark, seed){
     c.beginPath(); c.arc(cx, cy, r + 4, 0, Math.PI * 2); c.lineWidth = 8; c.strokeStyle = rgbCss(fg); c.stroke();
   }
 }
-/* 프로필 그림: 기기마다 한 번 골라 두면 기억한다(지인도 이 앱을 쓰므로 앱에 넣지 않는다).
-   정사각으로 잘라(세로 그림은 얼굴이 있을 위쪽에 맞춰) 480px로 줄여 둔다 */
+/* 프로필 그림: 고르면 이 기기(wongo-cover-mark)와 드라이브 LWRITE 폴더에 둔다(지인도 이 앱을 쓰므로 앱 안에는 넣지 않는다.
+   드라이브는 사람마다 자기 것이라 각자 자기 그림, 내 기기들끼리는 같은 그림). 정사각으로 잘라(세로 그림은 얼굴이 있을 위쪽에 맞춰) 480px로 줄여 둔다.
+   cover-mark-rev: 마지막으로 맞춘 드라이브 파일 판, cover-mark-dirty: 'put'(올릴 것) | 'del'(지울 것) */
 let markImg;   // undefined: 아직 안 읽음, null: 없음
 function loadMark(){
   if(markImg !== undefined) return Promise.resolve(markImg);
@@ -1040,13 +1041,44 @@ function loadMark(){
   return new Promise(res => { const im = new Image(); im.onload = () => { markImg = im; res(im); }; im.onerror = () => { markImg = null; res(null); }; im.src = u; });
 }
 function setMark(im){
-  if(!im){ lsSet('cover-mark', null); markImg = null; return; }
+  lsSet('cover-mark-dirty', im ? 'put' : 'del');
+  if(!im){ lsSet('cover-mark', null); markImg = null; markSync(true); return; }
   const side = Math.min(im.width, im.height), x = (im.width - side) / 2, y = im.height > im.width ? (im.height - side) * 0.25 : (im.height - side) / 2;
   const cv = document.createElement('canvas'); cv.width = cv.height = 480;
   cv.getContext('2d').drawImage(im, x, y, side, side, 0, 0, 480, 480);
   const u = cv.toDataURL('image/jpeg', 0.9); lsSet('cover-mark', u);
   const m = new Image(); m.src = u; markImg = m;
+  markSync(true);
 }
+const toDataUrl = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(b); });
+let markSyncP = null, markSyncAt = 0;
+function markSync(force){
+  const P = W.Drive && W.Drive.profile;
+  if(!P || !P.ready()) return Promise.resolve(false);
+  if(markSyncP) return force ? markSyncP.then(() => markSync(true)) : markSyncP;
+  if(!force && Date.now() - markSyncAt < 10 * 60000) return Promise.resolve(false);
+  markSyncP = (async () => {
+    let changed = false;
+    try{
+      const dirty = lsGet('cover-mark-dirty'), local = lsGet('cover-mark');
+      if(dirty === 'del'){ await P.del(); lsSet('cover-mark-rev', null); lsSet('cover-mark-dirty', null); }
+      else if(local && (dirty === 'put' || !lsGet('cover-mark-rev'))){   // 고른 그림, 또는 이 기능 전에 이 기기에서 고른 그림
+        const r = await P.put(await (await fetch(local)).blob());
+        lsSet('cover-mark-rev', String((r && r.version) || '')); lsSet('cover-mark-dirty', null);
+      } else {
+        const f = await P.get(), rev = lsGet('cover-mark-rev');
+        if(!f){ if(rev){ lsSet('cover-mark', null); lsSet('cover-mark-rev', null); changed = true; } }   // 다른 기기에서 뺐다
+        else if(String(f.version) !== rev){ lsSet('cover-mark', await toDataUrl(await P.media(f.id))); lsSet('cover-mark-rev', String(f.version)); changed = true; }
+      }
+      markSyncAt = Date.now();
+    }catch(e){}
+    markSyncP = null;
+    if(changed){ markImg = undefined; if(job){ renderMark(); preview(); } }
+    return changed;
+  })();
+  return markSyncP;
+}
+document.addEventListener('wongo:synced', () => markSync(false));   // 받아 두면 인터넷이 없을 때도 표지에 들어간다
 function drawImageCover(cv, img){
   cv.width = 1200; cv.height = 1600; const c = cv.getContext('2d');
   c.fillStyle = PAPER; c.fillRect(0, 0, 1200, 1600);
@@ -1231,7 +1263,7 @@ function openEpub(docs, what, dest){
   renderJob();
   W.closePops(); if(narrow()) $('#app').classList.remove('drawer');
   $('#epubDlg').hidden = false;
-  renderMark(); preview();
+  renderMark(); preview(); markSync(true);
 }
 /* 창이 열린 채로 작품을 더한다(이 기기·드라이브) */
 function addDocs(docs){

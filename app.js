@@ -1079,6 +1079,19 @@ const Drive = (() => {
     }catch(e){ if(e.code === 'notfound') folders = null; throw e; }
   }
   const saveHwpx = (id, title, blob) => saveFile(id, 'hwpx', safeName(title) + '.hwpx', new Blob([blob], {type: 'application/hwp+zip'}));
+  /* 전자책 표지의 프로필 그림(books.js): LWRITE 폴더에 한 장. 사람마다 자기 드라이브라 각자 자기 그림을 쓰고, 내 기기들끼리는 같은 그림 */
+  async function profileFind(){
+    const {root} = await ensureFolders();
+    const f = await find("'" + root + "' in parents and trashed=false and appProperties has { key='kind' and value='profile' }", 'id,version');
+    return f[0] || null;
+  }
+  const profile = {
+    ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false,
+    get: profileFind,   // {id, version} | null
+    put: blob => saveFile('cover-mark', 'profile', '표지 프로필 그림 (전자책).jpg', blob),   // {id, version}
+    async del(){ const f = await profileFind(); if(f) await patch(f.id, {trashed: true}); },
+    media
+  };
   /* ---- 드라이브에서 파일 열기: 드라이브 전체를 읽기 전용으로 훑어 HWP·HWPX·TXT·백업(.json)을 보여 준다 ---- */
   const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
   let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import';   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: EPUB↔원고로 바꾸기, translate: 번역 모드
@@ -1229,7 +1242,7 @@ const Drive = (() => {
       if(CID && navigator.onLine !== false) loadGis().catch(() => {});  // 로그인 창이 막히지 않도록 미리 불러 둠
       if(CID && wanted) sync();
     },
-    soon, sync, saveHwpx, saveFile, errorText, render, busy: () => running,
+    soon, sync, saveHwpx, saveFile, errorText, render, busy: () => running, profile,
     lib: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, ensureLib, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
     connected: () => !!CID && wanted && tokenOk(),
     /* 드라이브의 원고(동기화 자료)와 이 앱이 만든 한글 파일을 모두 휴지통으로. 휴지통에서 30일 동안 되살릴 수 있다 */
