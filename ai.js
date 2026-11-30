@@ -79,7 +79,7 @@ function parseSse(buf, final){
   }
   return {events: out, rest};
 }
-/* generate(prompt, {signal, onText({text}), tier:'fast'|'mid'|'deep', json:true, maxTokens, temperature})
+/* generate(prompt, {signal, onText({text}), tier:'fast'|'mid'|'deep', json:true, maxTokens, temperature, parts})
    → {text, truncated}. 흐르는 대로 onText에 지금까지의 글을 준다 */
 /* 고른 모델(Flash 등)이 무료 한도에 닿으면, 목록에 있는 Flash-Lite로 한 번 대신 부른다 */
 async function generate(prompt, opt){
@@ -113,7 +113,8 @@ async function generate1(prompt, opt){
   const gen = {temperature: opt.temperature == null ? (opt.json ? 0.6 : 0.9) : opt.temperature, maxOutputTokens: Math.max(8192, opt.maxTokens || 0)};
   if(opt.json) gen.responseMimeType = 'application/json';
   let think = thinkingFor(id, opt.tier || 'mid');
-  const body = {contents: [{role: 'user', parts: [{text: String(prompt)}]}], generationConfig: gen,
+  // opt.parts: 글 뒤에 붙일 조각(스토밍 그림 자료 {inline_data:{mime_type, data}} 등)
+  const body = {contents: [{role: 'user', parts: [{text: String(prompt)}].concat(Array.isArray(opt.parts) ? opt.parts : [])}], generationConfig: gen,
     safetySettings: ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT'].map(c => ({category: c, threshold: 'BLOCK_ONLY_HIGH'}))};
   const run = async (withThink, signal) => {
     const b = Object.assign({}, body, {generationConfig: Object.assign({}, gen, withThink && think ? {thinkingConfig: think} : {})});

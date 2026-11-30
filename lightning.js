@@ -115,7 +115,7 @@ async function loadLt(){
   if(!W.cur() || W.cur().id !== c.id) return;
   lt = normLt(r && r.lt); ltId = c.id; stFill(lt.storm);
   renderKind(); renderFragCount(); renderBand();
-  if(!$('#stormDlg').hidden) renderStorm();
+  if(!$('#stormDlg').hidden){ renderStorm(); renderMats(); }
   if(!$('#fragDlg').hidden) renderFrags();
 }
 function saveLt(){ clearTimeout(ltT); ltT = null; if(!ltId || !W.cur() || W.cur().id !== ltId) return; W.saveLt(ltId, lt); }
@@ -962,8 +962,225 @@ function phaseLines(s){
   L.push('높낮이: 클라이맥스의 정점은 애드혹 패러다임 정점의 두 배쯤이고, 데드 센터는 애드혹 정점만큼 깊이 떨어진다. 0 아래로 떨어지는 단계는 데드 센터뿐이다.');
   return L;
 }
-function materialLines(s){
+/* ================= 스토밍 자료: 글 파일·그림 =================
+   lt.mats = [{id, k: 't'(글)|'i'(그림), n(이름), at, mt(고친 때), ch(글자 수), w, h, memo, off(읽지 않음), del(지운 때)}]
+   목록은 원고 기록과 함께 드라이브로 오간다(app.js mergeLt가 자료마다 합치고, 지운 표시는 남긴다).
+   내용(뽑은 글, 줄인 그림)은 이 기기 IndexedDB 'wongo-mats'와 드라이브 'LWRITE/스토밍 자료 (지우지 마세요)'에 자료마다 한 파일.
+   스토밍(개요·인물·연표)을 부를 때 켜 둔 자료를 함께 보낸다: 글은 다 합쳐 앞에서부터 MAT_TXT자, 그림은 MAT_IMG장까지 */
+const MAT_TXT = 60000, MAT_IMG = 10, MAT_PX = 1600;
+const MDB = {
+  db: null,
+  open(){
+    return this.db || (this.db = new Promise((ok, bad) => {
+      const q = indexedDB.open('wongo-mats', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('m', {keyPath: 'id'});
+      q.onsuccess = () => { q.result.onversionchange = () => { q.result.close(); MDB.db = null; }; ok(q.result); };
+      q.onerror = () => { MDB.db = null; bad(q.error); };
+    }));
+  },
+  async run(mode, fn){
+    const db = await this.open();
+    return new Promise((ok, bad) => {
+      const t = db.transaction('m', mode), r = fn(t.objectStore('m'));
+      t.oncomplete = () => ok(r ? r.result : undefined); t.onerror = () => bad(t.error); t.onabort = () => bad(t.error);
+    });
+  },
+  get(id){ return this.run('readonly', st => st.get(id)).catch(() => null); },
+  put(x){ return this.run('readwrite', st => st.put(x)); },
+  del(id){ return this.run('readwrite', st => st.delete(id)).catch(() => {}); },
+  all(){ return this.run('readonly', st => st.getAll()).catch(() => []); }
+};
+const matsLive = () => (lt.mats || []).filter(x => !x.del);
+const isImgFile = f => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name || '');
+const fmtChars = n => n >= 10000 ? (Math.round(n / 1000) / 10).toString() + '만 자' : n.toLocaleString() + '자';
+async function shrinkImage(f){
+  let src;
+  try{ src = await createImageBitmap(f); }
+  catch(e){
+    src = await new Promise((ok, bad) => {
+      const u = URL.createObjectURL(f), im = new Image();
+      im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 0); };
+      im.onerror = () => { URL.revokeObjectURL(u); bad(new Error('img')); };
+      im.src = u;
+    });
+  }
+  const w0 = src.naturalWidth || src.width, h0 = src.naturalHeight || src.height;
+  if(!w0 || !h0) throw new Error('img');
+  const k = Math.min(1, MAT_PX / Math.max(w0, h0)), w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
+  if(src.close) src.close();
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+  if(!blob) throw new Error('img');
+  return {blob, w, h};
+}
+async function fileText(f){
+  const B = window.__books;
+  let paras;
+  if(await B.isEpubFile(f)) paras = (await B.epubBook(f)).paras.filter(p => !p.pg);
+  else if((await B.sniff(f)) === 'pdf') paras = (await B.pdfBook(f)).paras;
+  else paras = await B.readTextDoc(f);
+  const t = paras.map(p => B.paraText(p)).join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if(!t) throw new Error('empty');
+  return t;
+}
+const blobB64 = b => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => bad(r.error); r.readAsDataURL(b); });
+let matReading = 0;
+async function addMats(files){
+  files = [...(files || [])];
+  if(!files.length || !ltId || !W.cur() || W.cur().id !== ltId) return;
+  const ms = ltId;
+  for(const f of files){
+    matReading++; setMatNote('「' + f.name + '」 읽는 중…');
+    try{
+      const id = newId(), now = Date.now(), img = isImgFile(f);
+      let meta, rec;
+      if(img){ const p = await shrinkImage(f); meta = {id, k: 'i', n: f.name, at: now, mt: now, w: p.w, h: p.h}; rec = {id, ms, k: 'i', blob: p.blob, up: false, at: now}; }
+      else { const t = await fileText(f); meta = {id, k: 't', n: f.name, at: now, mt: now, ch: t.length}; rec = {id, ms, k: 't', text: t, up: false, at: now}; }
+      if(ltId !== ms) break;   // 읽는 사이 다른 원고로 옮겨 갔으면 그만
+      await MDB.put(rec);
+      (lt.mats || (lt.mats = [])).push(meta); markLt();
+    }catch(e){
+      toast('「' + f.name + '」 ' + (isImgFile(f) ? '그림을 읽지 못했습니다(이 기기에서 열 수 없는 형식일 수 있습니다)' : '— ' + window.__books.errText(e)), 6000);
+    }finally{ matReading--; }
+  }
+  renderMats(true); matSyncSoon(1500);
+}
+/* 자료 목록 그리기. 메모를 치는 중이면(force가 아니면) 다시 그리지 않는다 */
+let matUrls = [];
+async function renderMats(force){
+  const ul = $('#stMatList'); if(!ul) return;
+  if(!force && ul.contains(document.activeElement)) return;
+  const list = matsLive(), ms = ltId;
+  const recs = await Promise.all(list.map(m => MDB.get(m.id)));
+  if(ltId !== ms) return;
+  matUrls.forEach(u => URL.revokeObjectURL(u)); matUrls = [];
+  ul.innerHTML = '';
+  list.forEach((m, i) => {
+    const r = recs[i];
+    const li = document.createElement('li'); li.className = 'mat' + (m.off ? ' off' : ''); li.dataset.id = m.id;
+    li.innerHTML = '<div class="mat-th"></div><div class="mat-b"><div class="mat-n"></div><div class="mat-i"></div>'
+      + '<input class="mat-memo" type="text" maxlength="300" aria-label="자료 메모" placeholder="AI에게 알려 줄 메모 (비워도 됨)"></div>'
+      + '<div class="mat-c"><label class="mat-on" title="스토밍할 때 이 자료를 함께 읽습니다"><input type="checkbox"> 읽기</label><button type="button" class="ghost fdel">삭제</button></div>';
+    const th = li.querySelector('.mat-th');
+    if(m.k === 'i' && r && r.blob){ const u = URL.createObjectURL(r.blob); matUrls.push(u); const im = document.createElement('img'); im.alt = ''; im.src = u; th.appendChild(im); }
+    else th.textContent = m.k === 'i' ? '그림' : '글';
+    li.querySelector('.mat-n').textContent = m.n;
+    li.querySelector('.mat-n').title = m.n;
+    li.querySelector('.mat-i').textContent = (m.k === 'i' ? '그림' + (m.w ? ' · ' + m.w + '×' + m.h : '') : '글 · ' + fmtChars(m.ch || 0)) + (r ? '' : ' · 이 기기에 아직 없음(드라이브에서 받으면 읽힘)');
+    const memo = li.querySelector('.mat-memo'); memo.value = m.memo || '';
+    memo.addEventListener('input', () => { m.memo = memo.value; m.mt = Date.now(); markLt(); });
+    const on = li.querySelector('.mat-on input'); on.checked = !m.off;
+    on.onchange = () => { m.off = !on.checked; if(!m.off) delete m.off; m.mt = Date.now(); li.classList.toggle('off', !on.checked); markLt(); matNote(); };
+    const del = li.querySelector('.fdel'); let armT;
+    del.onclick = () => {
+      if(!del.classList.contains('arm')){ del.classList.add('arm'); del.textContent = '정말 삭제'; armT = setTimeout(() => { del.classList.remove('arm'); del.textContent = '삭제'; }, 3000); return; }
+      clearTimeout(armT);
+      m.del = m.mt = Date.now(); markLt(); MDB.del(m.id);
+      renderMats(true); matSyncSoon(1500);
+    };
+    ul.appendChild(li);
+  });
+  matNote();
+}
+let matNoteTxt = '';
+function setMatNote(t){ matNoteTxt = t || ''; matNote(); }
+function matNote(){
+  const el = $('#stMatNote'); if(!el) return;
+  if(matReading && matNoteTxt){ el.textContent = matNoteTxt; return; }
+  const on = matsLive().filter(m => !m.off), ch = on.filter(m => m.k === 't').reduce((a, m) => a + (m.ch || 0), 0), im = on.filter(m => m.k === 'i').length;
+  const L = [];
+  if(ch > MAT_TXT) L.push('글 자료가 길어 스토밍에는 앞에서부터 ' + fmtChars(MAT_TXT) + '까지만 읽힙니다.');
+  if(im > MAT_IMG) L.push('그림은 위에서부터 ' + MAT_IMG + '장까지만 함께 보냅니다.');
+  el.textContent = L.join(' ');
+}
+/* 드라이브와 맞추기(지금 원고): 지운 자료는 이 기기와 드라이브에서 치우고, 안 올린 것은 올리고, 이 기기에 없는 것은 받는다 */
+const matDrive = () => { const D = W.Drive && W.Drive.mats; return D && D.ready() ? D : null; };
+const matQ = id => "trashed=false and appProperties has { key='kind' and value='mat' } and appProperties has { key='matId' and value='" + String(id).replace(/'/g, '') + "' }";
+let matSyncT = null, matSyncing = null;
+function matSyncSoon(ms){ clearTimeout(matSyncT); matSyncT = setTimeout(() => { matSync(); }, ms == null ? 2000 : ms); }
+function matSync(){ return matSyncing || (matSyncing = matSync1().finally(() => { matSyncing = null; })); }
+async function matSync1(){
+  const ms = ltId; if(!ms) return;
+  const metas = (lt.mats || []).slice(), D = matDrive();
+  let got = false;
+  const gone = new Set(lsGet('mat-gone', []));
+  try{
+    for(const m of metas.filter(x => x.del)){
+      await MDB.del(m.id);
+      if(D && !gone.has(m.id)){
+        for(const f of await D.find(matQ(m.id), 'id')) await D.patch(f.id, {trashed: true});
+        gone.add(m.id); lsSet('mat-gone', [...gone].slice(-500));
+      }
+    }
+    for(const m of metas.filter(x => !x.del)){
+      const r = await MDB.get(m.id);
+      if(r && r.up) continue;
+      if(!D) continue;
+      const ex = await D.find(matQ(m.id), 'id');
+      if(r){
+        if(!ex.length){
+          const dir = await D.folder(), title = ($('#title').value || '').trim().slice(0, 40);
+          const mime = r.k === 'i' ? 'image/jpeg' : 'text/plain';
+          const name = (title ? '「' + title + '」 ' : '') + m.n.replace(/[\\/]/g, ' ').slice(0, 100) + (r.k === 'i' ? (/\.jpe?g$/i.test(m.n) ? '' : '.jpg') : (/\.txt$/i.test(m.n) ? '' : '.txt'));
+          await D.upload(null, {name, parents: [dir], mimeType: mime, appProperties: {kind: 'mat', matId: m.id, wpId: ms}}, r.k === 'i' ? r.blob : new Blob([r.text], {type: 'text/plain;charset=utf-8'}), mime);
+        }
+        await MDB.put(Object.assign({}, r, {up: true}));
+      } else if(ex.length){
+        const b = await D.media(ex[0].id);
+        await MDB.put(m.k === 'i' ? {id: m.id, ms, k: 'i', blob: new Blob([b], {type: 'image/jpeg'}), up: true, at: m.at} : {id: m.id, ms, k: 't', text: await b.text(), up: true, at: m.at});
+        got = true;
+      }
+    }
+    // 이 원고 목록에 없는 자료(다른 기기에서 지운 뒤 지운 표시마저 없는 것)는 한 시간 지나면 이 기기에서 치운다
+    const ids = new Set(metas.map(x => x.id)), old = Date.now() - 3600e3;
+    for(const r of await MDB.all()) if(r.ms === ms && !ids.has(r.id) && r.up && (r.at || 0) < old) await MDB.del(r.id);
+  }catch(e){ if(e && e.code === 'notfound' && D) D.forget(); }
+  if(got && ltId === ms && !$('#stormDlg').hidden) renderMats();
+}
+/* 스토밍에 보낼 자료: 글은 프롬프트 줄로, 그림은 프롬프트 뒤에 붙일 조각으로 */
+async function matsFor(){
+  const list = matsLive().filter(m => !m.off);
+  if(!list.length) return {lines: [], parts: [], miss: [], n: 0};
+  if((await Promise.all(list.map(m => MDB.get(m.id)))).some(r => !r)) await matSync();   // 이 기기에 없는 것은 먼저 받아 본다
+  const lines = [], parts = [], miss = [];
+  let budget = MAT_TXT, ti = 0, ii = 0;
+  for(const m of list){
+    const r = await MDB.get(m.id);
+    if(!r){ miss.push(m.n); continue; }
+    const head = '「' + m.n + '」' + (m.memo && m.memo.trim() ? ' — 작가 메모: ' + m.memo.trim() : '');
+    if(m.k === 't'){
+      if(budget <= 0) continue;
+      let t = r.text || '', cut = '';
+      if(t.length > budget){ cut = '\n(…뒷부분 ' + fmtChars(t.length - budget) + '는 길어서 뺐다)'; t = t.slice(0, budget); }
+      budget -= t.length; ti++;
+      lines.push('', '[글 자료 ' + ti + '] ' + head, t + cut);
+    } else {
+      if(ii >= MAT_IMG || !r.blob) continue;
+      ii++;
+      parts.push({text: '[그림 자료 ' + ii + '] ' + head}, {inline_data: {mime_type: 'image/jpeg', data: await blobB64(r.blob)}});
+    }
+  }
+  if(ii) lines.push('', '[그림 자료] 그림 ' + ii + '장이 이 글 맨 뒤에 붙어 있다. 그림마다 앞에 이름과 작가 메모가 있다. 그림에서 보이는 장소·사물·인물의 생김새·빛과 분위기를 구체적으로 읽어 쓴다.');
+  if(ti || ii) lines.unshift('', '[자료] 작가가 붙인 참고 자료다. 인물·장소·사건·분위기·디테일을 여기서 가져다 쓰되, 자료를 요약해 옮기지 말고 이야기에 녹인다. 자료와 브레인스토밍이 어긋나면 브레인스토밍을 따른다.');
+  return {lines, parts, miss, n: ti + ii};
+}
+$('#stMatDev').onclick = () => $('#stMatIn').click();
+$('#stMatIn').onchange = () => { const fs = [...$('#stMatIn').files]; $('#stMatIn').value = ''; addMats(fs); };
+$('#stMatDrv').onclick = () => { if(W.Drive && W.Drive.pickMat) W.Drive.pickMat(fs => addMats(fs)); };
+// 그림을 브레인스토밍 칸에 붙여 넣거나, 파일을 브레인스토밍 쪽으로 끌어다 놓아도 자료가 된다
+$('#stBrain').addEventListener('paste', e => {
+  const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(isImgFile);
+  if(fs.length){ e.preventDefault(); addMats(fs.map((f, i) => f.name && f.name !== 'image.png' ? f : new File([f], '붙여 넣은 그림 ' + new Date().toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'}).replace(/\s/g, '') + (i ? '-' + (i + 1) : '') + '.png', {type: f.type}))); }
+});
+$('#stInBox').addEventListener('dragover', e => { if(e.dataTransfer && [...e.dataTransfer.types].includes('Files')){ e.preventDefault(); $('#stInBox').classList.add('drop'); } });
+$('#stInBox').addEventListener('dragleave', e => { if(!$('#stInBox').contains(e.relatedTarget)) $('#stInBox').classList.remove('drop'); });
+$('#stInBox').addEventListener('drop', e => { $('#stInBox').classList.remove('drop'); const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if(fs.length){ e.preventDefault(); addMats(fs); } });
+document.addEventListener('wongo:synced', () => { if(ltId && (lt.mats || []).length) matSyncSoon(3000); });
+
+function materialLines(s, mx){
   const L = ['', '[브레인스토밍]', s.brain.trim() || '(비어 있음)'];
+  if(mx && mx.lines.length) L.push(...mx.lines);
   if(s.useMs){
     const fs = pickFrags(lt);
     if(fs.length){ L.push('', '[조각] 작가가 모아 둔 소재'); fs.forEach(f => L.push('- ' + (f.k.length ? '(' + f.k.join(', ') + ') ' : '') + clip(f.t.replace(/\s+/g, ' '), 300))); }
@@ -972,7 +1189,7 @@ function materialLines(s){
   }
   return L;
 }
-function stormPrompt(s, mode, ask){
+function stormPrompt(s, mode, ask, mx){
   const L = [];
   L.push(mode === 'ask' ? stWho() + '가 세운 개요를 작가의 지시대로 고쳐 줘.' : stWho() + '의 브레인스토밍을 읽고 8페이지즈 구조로 ' + stNoun() + ' 개요를 짜 줘.');
   L.push(...phaseLines(s));
@@ -994,10 +1211,10 @@ function stormPrompt(s, mode, ask){
     if(s.cast){ const ct = JSON.parse(ctJson(s.cast, s.time, false)); L.push('', '[인물표]', JSON.stringify(ct.cast), '', '[연표]', JSON.stringify(ct.time)); }
   }
   if(mode === 'ask') L.push('', '[작가의 지시]', ask);
-  L.push(...materialLines(s));
+  L.push(...materialLines(s, mx));
   return L.join('\n');
 }
-function donePrompt(s){
+function donePrompt(s, mx){
   const L = [stNoun() + ' 개요를 바탕으로 인물표와 연표를 정리해 줘.', ''];
   L.push('- cast(인물표): 개요와 브레인스토밍에 나오는 주요 인물과 꼭 필요한 주변 인물. 항목은 name, role(이야기 속 자리), age(나이·신분), desc(외모와 성격 한두 문장), want(바라는 것), lack(결핍이나 비밀), arc(이야기 처음과 끝의 변화를 "처음 → 끝" 꼴로), rel(다른 인물과의 관계).');
   L.push('- time(연표): 이야기 속 사건을 실제로 일어난 시간 순서대로 적는다(서술 순서가 아님). 이야기가 시작되기 전의 일도 필요한 만큼 넣는다. 항목은 when(때: 정해져 있으면 구체적으로, 아니면 "이야기 3년 전", "첫날 밤"처럼), what(일어난 일 한 문장), who(관련 인물 이름, 쉼표로), ph(이야기 전 일이면 "pre", 아니면 그 일이 나오는 단계 키).');
@@ -1007,7 +1224,7 @@ function donePrompt(s){
   L.push(...phaseLines(s));
   L.push('', '[개요]', outJson(s));
   if(s.cast){ const ct = JSON.parse(ctJson(s.cast, s.time, true)); L.push('', '[지금 인물표]', JSON.stringify(ct.cast), '', '[지금 연표]', JSON.stringify(ct.time)); }
-  L.push(...materialLines(s));
+  L.push(...materialLines(s, mx));
   return L.join('\n');
 }
 function reflectPrompt(s, before, after){
@@ -1029,8 +1246,8 @@ function ctH(){
   return '<div id="stCT"><span>' + esc(stCT.text) + '</span>' + stCT.acts.map(a => '<button type="button" data-act="' + a[0] + '">' + esc(a[1]) + '</button>').join('') + '</div>';
 }
 const stTier = () => prefs.tier === 'deep' ? 'deep' : prefs.tier === 'fast' ? 'fast' : 'mid';
-async function sampleOutline(prompt, total, label, ctl){
-  return AI.generateJson(prompt, {signal: ctl.signal, tier: stTier(), onText: ({text}) => {
+async function sampleOutline(prompt, total, label, ctl, parts){
+  return AI.generateJson(prompt, {signal: ctl.signal, tier: stTier(), parts, onText: ({text}) => {
     const n = (text.match(/"t"\s*:/g) || []).length;
     if(n) setProg(label + ' ' + Math.min(n, total) + ' / ' + total + '단계');
   }});
@@ -1040,7 +1257,7 @@ async function runStorm(mode, ask){
   if(!W.cur() || stBusy) return;
   const s = stS();
   if(!s.out) mode = 'new';
-  if(mode === 'new' && !s.brain.trim() && !(s.useMs && norm(plain()))){ setProg('브레인스토밍 칸에 떠오르는 것을 먼저 적어 주세요.'); $('#stBrain').focus(); return; }
+  if(mode === 'new' && !s.brain.trim() && !(s.useMs && norm(plain())) && !matsLive().some(m => !m.off)){ setProg('브레인스토밍 칸에 떠오르는 것을 먼저 적거나 자료를 붙여 주세요.'); $('#stBrain').focus(); return; }
   if(mode === 'ask' && !ask) return;
   if(!AI.hasKey()){ openAi('스토밍을 하려면 먼저 Gemini API 키가 필요합니다. 무료로 받을 수 있습니다.'); return; }
   stRv = null; renderStorm();
@@ -1048,7 +1265,11 @@ async function runStorm(mode, ask){
   stBusy = {ctl, mode}; renderStormBusy();
   setProg(mode === 'ask' ? '지시를 읽는 중…' : '브레인스토밍을 읽는 중…');
   try{
-    const j = await sampleOutline(stormPrompt(s, mode, ask), total, mode === 'ask' ? '고치는 중…' : '개요를 짜는 중…', ctl);
+    const mx = await matsFor();
+    if(mx.miss.length) toast('이 기기에 아직 없는 자료는 빼고 읽습니다: ' + mx.miss.map(n => '「' + n + '」').join(', '), 6000);
+    if(mx.n && mode !== 'ask') setProg('브레인스토밍과 자료 ' + mx.n + '개를 읽는 중…');
+    if(ctl.signal.aborted) throw {code: 'cancelled'};
+    const j = await sampleOutline(stormPrompt(s, mode, ask, mx), total, mode === 'ask' ? '고치는 중…' : '개요를 짜는 중…', ctl, mx.parts);
     if(!W.cur() || W.cur().id !== ms) return;
     const next = stNorm(j);
     if(Object.keys(next.phases).length < Math.min(6, total)) throw {code: 'invalid_json'};
@@ -1101,7 +1322,9 @@ async function runDone(){
   stBusy = {ctl, mode: 'done'}; renderStormBusy();
   setProg(first ? '개요를 읽고 인물과 연표를 정리하는 중…' : '바뀐 개요에 인물과 연표를 맞추는 중…');
   try{
-    const j = await AI.generateJson(donePrompt(s), {signal: ctl.signal, tier: stTier(), onText: ({text}) => {
+    const mx = await matsFor();
+    if(ctl.signal.aborted) throw {code: 'cancelled'};
+    const j = await AI.generateJson(donePrompt(s, mx), {signal: ctl.signal, tier: stTier(), parts: mx.parts, onText: ({text}) => {
       const c = (text.match(/"name"\s*:/g) || []).length, t = (text.match(/"what"\s*:/g) || []).length;
       if(c || t) setProg('정리하는 중… 인물 ' + c + '명 · 연표 ' + t + '줄');
     }});
@@ -1399,7 +1622,7 @@ function openStorm(k){
   if(!W.cur()) return;
   openSheet('stormDlg');
   if(k) stS().view = 'out';
-  renderStorm();
+  renderStorm(); renderMats(true); if((lt.mats || []).length) matSyncSoon(300);
   if(k){ const d = $('#stOut').querySelector('details[data-ph="' + k + '"]'); if(d){ d.open = true; setTimeout(() => d.scrollIntoView({block: 'start'}), 0); } }
   else if(!stS().out && !narrow()) $('#stBrain').focus();
 }

@@ -310,7 +310,7 @@ async function removeMs(id){
 
 const isBlank = r => !r.chars && (!r.title || r.title === '제목 없는 원고');
 /* 라이트닝 자료가 비어 있고 글 종류도 소설(기본)이면 비었다고 본다. 시나리오·산문으로 정했거나 조각·스토밍 개요가 있으면 글 없이도 휴지통으로 보낸다 */
-const ltEmpty = lt => !lt || (!(lt.frags || []).length && !lt.storm && !lt.mark && (!lt.kind || lt.kind === 'novel'));
+const ltEmpty = lt => !lt || (!(lt.frags || []).length && !(lt.mats || []).some(x => !x.del) && !lt.storm && !lt.mark && (!lt.kind || lt.kind === 'novel'));
 /* 라이트닝 자료(조각·정리 위치·스토밍)를 기록에 쓴다. lightning.js가 부른다 */
 async function saveLt(id, lt){
   if(!cur || cur.id !== id) return;
@@ -331,6 +331,16 @@ function mergeLt(a, b){
   for(const f of b.frags || []) m.set(f.id, f);
   for(const f of a.frags || []) m.set(f.id, Object.assign({}, m.get(f.id) || {}, f));
   const out = Object.assign({}, b, a, {frags: [...m.values()].sort((x, y) => (x.at || 0) - (y.at || 0)), mark: a.mark || b.mark || null});
+  // 스토밍 자료(lightning.js): 목록은 합치고, 같은 자료는 더 나중에 고친 쪽(mt). 지운 표시(del)는 어느 쪽이든 남긴다
+  if(a.mats || b.mats){
+    const mm = new Map();
+    for(const x of b.mats || []) mm.set(x.id, x);
+    for(const x of a.mats || []){
+      const y = mm.get(x.id);
+      mm.set(x.id, !y ? x : Object.assign({}, (x.mt || 0) >= (y.mt || 0) ? x : y, x.del || y.del ? {del: Math.max(x.del || 0, y.del || 0)} : {}));
+    }
+    out.mats = [...mm.values()].sort((x, y) => (x.at || 0) - (y.at || 0));
+  }
   const sa = a.storm, sb = b.storm;
   if(sa || sb) out.storm = !sa ? sb : !sb ? sa : ((sa.at || 0) >= (sb.at || 0) ? sa : sb);
   return out;
@@ -934,7 +944,8 @@ const Drive = (() => {
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const ROOT = 'LWRITE', OLD_ROOTS = ['MYWONGO', '원고 편집기'], DATA = '동기화 자료 (지우지 마세요)';
   const LEFT = 'LWRITE로 옮긴 뒤 남은 폴더 (지워도 됨)';
-  const LIB = '서재 (지우지 마세요)';   // 읽기 모드 문서·번역 책(library.js)
+  const LIB = '서재 (지우지 마세요)';
+  const MATS = '스토밍 자료 (지우지 마세요)';   // 스토밍에 붙인 글·그림 자료(lightning.js)   // 읽기 모드 문서·번역 책(library.js)
   let token = null, exp = 0, folders = null, running = false, again = false, soonT = null, lastSync = 0, st = 'idle';
   let wanted = !!lsGet('drive-on', false);
   const saved = lsGet('token', null);
@@ -1051,6 +1062,7 @@ const Drive = (() => {
   const safeName = t => (t || '제목 없는 원고').replace(/[\\/]/g, ' ').slice(0, 120);
   /* 서재(library.js)용: 폴더, 파일 내용 받기, 큰 파일 올리기(5MB 넘으면 이어 올리기) */
   async function ensureLib(){ const f = await ensureFolders(); if(!f.lib) f.lib = await folder(LIB, f.root); return f.lib; }
+  async function ensureMats(){ const f = await ensureFolders(); if(!f.mats) f.mats = await folder(MATS, f.root); return f.mats; }
   async function media(id){
     if(!tokenOk()) throw {code: 'auth'};
     let r;
@@ -1221,16 +1233,18 @@ const Drive = (() => {
   };
   /* ---- 드라이브에서 파일 열기: 드라이브 전체를 읽기 전용으로 훑어 HWP·HWPX·TXT·백업(.json)을 보여 준다 ---- */
   const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import';   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: EPUB↔원고로 바꾸기, translate: 번역 모드
+  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import', pickCb = null;   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: EPUB↔원고로 바꾸기, translate: 번역 모드, mat: 스토밍 자료(글·그림, pickCb가 받음)
   const GDOC = 'application/vnd.google-apps.document', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const savedRo = lsGet('ro', null);
   if(savedRo && savedRo.exp > Date.now()) ro = savedRo;
   const roOk = () => !!ro && ro.exp > Date.now();
-  const okExt = f => pickMode === 'read' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|pdf|epub)$/i.test(f.name || ''))
+  const isImg = f => /^image\//.test(f.mimeType || '') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || '');
+  const okExt = f => pickMode === 'mat' ? (f.mimeType === GDOC || isImg(f) || /\.(hwp|hwpx|docx|txt|md|pdf|epub)$/i.test(f.name || ''))
+    : pickMode === 'read' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|pdf|epub)$/i.test(f.name || ''))
     : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt)$/i.test(f.name || ''))
     : pickMode === 'translate' ? (f.mimeType === GDOC || /\.(epub|pdf|txt|docx|hwp|hwpx)$/i.test(f.name || ''))
     : (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf|json)$/i.test(f.name || ''));
-  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 전자책으로', 'HWP·HWPX·DOCX·TXT·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서']};
+  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 전자책으로', 'HWP·HWPX·DOCX·TXT·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서'], mat: ['드라이브에서 자료 붙이기', '글 파일·그림']};
   const dlg = $('#drvDlg'), dlgList = $('#drvList'), dlgMsg = $('#drvMsg'), dlgQ = $('#drvQ');
   const fmtSize = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
   const fmtDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
@@ -1260,8 +1274,8 @@ const Drive = (() => {
     try{
       const out = []; let page = '';
       for(let i = 0; i < 5; i++){
-        const r = await (await roFetch('/drive/v3/files?q=' + enc("trashed=false and mimeType!='application/vnd.google-apps.folder'") + '&orderBy=modifiedTime%20desc&pageSize=200&fields=' + enc('nextPageToken,files(id,name,size,modifiedTime,mimeType)') + (page ? '&pageToken=' + enc(page) : ''))).json();
-        for(const f of r.files || []) if(f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|json|pdf|epub)$/i.test(f.name || '')) out.push(f);
+        const r = await (await roFetch('/drive/v3/files?q=' + enc("trashed=false and mimeType!='application/vnd.google-apps.folder'") + '&orderBy=modifiedTime%20desc&pageSize=200&fields=' + enc('nextPageToken,files(id,name,size,modifiedTime,mimeType,appProperties)') + (page ? '&pageToken=' + enc(page) : ''))).json();
+        for(const f of r.files || []) if((f.mimeType === GDOC || isImg(f) || /\.(hwp|hwpx|docx|txt|md|json|pdf|epub)$/i.test(f.name || '')) && !(f.appProperties && f.appProperties.kind === 'mat')) out.push(f);   // 앱이 올린 스토밍 자료 사본은 빼고
         page = r.nextPageToken || ''; if(!page) break;
       }
       pickFiles = out; drawPick();
@@ -1273,18 +1287,19 @@ const Drive = (() => {
     try{
       const gdoc = f.mimeType === GDOC;   // 구글 문서는 워드(.docx)로 바꿔 받는다
       const blob = await (await roFetch('/drive/v3/files/' + f.id + (gdoc ? '/export?mimeType=' + enc(DOCX) : '?alt=media'))).blob();
-      const file = new File([blob], gdoc ? f.name + '.docx' : f.name);
-      const mode = pickMode;
+      const file = new File([blob], gdoc ? f.name + '.docx' : f.name, {type: gdoc ? DOCX : (blob.type || f.mimeType || '')});
+      const mode = pickMode, cb = pickCb;
       closePick();
-      if(mode === 'read') await window.__books.readFile(file, f.name);
+      if(mode === 'mat'){ if(cb) await cb([file]); }
+      else if(mode === 'read') await window.__books.readFile(file, f.name);
       else if(mode === 'convert') await window.__books.docsToEpub([file], 'drive');
       else if(mode === 'translate') await window.__tr.openFile(file);
       else await importFiles([file], 'drive');
     }catch(e){ dlgMsg.textContent = e.code === 'network' ? '인터넷에 연결되어 있지 않습니다.' : e.code === 'http' && e.status === 403 ? '이 파일은 받을 수 없습니다 (구글 문서는 10MB까지).' : '파일을 가져오지 못했습니다.'; }
   }
   function closePick(){ dlg.hidden = true; }
-  async function pick(mode){
-    pickMode = MODE_TXT[mode] ? mode : 'import';
+  async function pick(mode, cb){
+    pickMode = MODE_TXT[mode] ? mode : 'import'; pickCb = cb || null;
     $('#drvTitle').textContent = MODE_TXT[pickMode][0];
     if(!CID){ toast('구글 드라이브 설정이 아직 되어 있지 않습니다.'); return; }
     if(navigator.onLine === false){ toast('인터넷에 연결된 뒤 드라이브에서 열 수 있습니다.'); return; }
@@ -1371,13 +1386,16 @@ const Drive = (() => {
     },
     soon, sync, saveHwpx, saveFile, errorText, render, busy: () => running, profile, audio,
     lib: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, ensureLib, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
+    mats: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, folder: ensureMats, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
+    pickMat: cb => pick('mat', cb),
     connected: () => !!CID && wanted && tokenOk(),
     /* 드라이브의 원고(동기화 자료)와 이 앱이 만든 한글 파일을 모두 휴지통으로. 휴지통에서 30일 동안 되살릴 수 있다 */
     async wipe(){
       if(!tokenOk()) throw {code: 'auth'};
-      const {root, data} = await ensureFolders(), lib = await ensureLib();
+      const {root, data} = await ensureFolders(), lib = await ensureLib(), mats = await ensureMats();
       const fs = (await find("'" + data + "' in parents and trashed=false", 'id'))
         .concat(await find("'" + lib + "' in parents and trashed=false", 'id'))
+        .concat(await find("'" + mats + "' in parents and trashed=false", 'id'))
         .concat(await find("'" + root + "' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'", 'id'));
       for(const f of fs){ try{ await patch(f.id, {trashed: true}); }catch(e){ if(e.code !== 'notfound') throw e; } }
       folders = null;
@@ -1422,6 +1440,7 @@ const Reset = (() => {
     try{
       await DB.clear();
       try{ indexedDB.deleteDatabase('wongo-tr'); }catch(e){}   // 번역 모드가 보관한 책과 번역
+      try{ indexedDB.deleteDatabase('wongo-mats'); }catch(e){}   // 스토밍 자료(드라이브에서 다시 받음)
       const keep = new Set();
       if(keepDrive) ['token', 'drive-on'].forEach(k => keep.add(LS + k));
       if(keepAi) ['ai-key', 'ai-model', 'ai-models'].forEach(k => keep.add(LS + k));
