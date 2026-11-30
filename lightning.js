@@ -27,7 +27,8 @@ document.addEventListener('wongo:ailast', e => {
   const t = r.think ? r.think.replace(/[{}"]/g, '').replace(/thinking/, '생각 ').replace(':', ' ') : '생각 설정 없음';
   el.textContent = '마지막 호출: ' + r.model + ' · ' + (r.error ? (r.error === 'timeout' ? '시간 초과 ' + r.total + '초' : '오류 ' + r.error) : '첫 글 ' + (r.ttfb == null ? '-' : r.ttfb + '초') + ' · 전체 ' + r.total + '초') + ' · ' + t + (r.thoughts != null ? ' · 생각 토큰 ' + r.thoughts : '');
 });
-const prefs = Object.assign({len: 'short', tier: 'mid', enter2: true, smartq: true}, lsGet('prefs', {}));
+const prefs = Object.assign({len: 'short', tier: 'mid', smartq: true}, lsGet('prefs', {}));
+delete prefs.enter2;   // 옛 판의 「엔터 두 번으로 번개」 설정 (2026-11-30에 기능을 뺌)
 const savePrefs = () => lsSet('prefs', prefs);
 /* ================= 글 종류 (원고마다 lt.kind) =================
    번개·build·스토밍이 글 종류에 맞게 쓴다. 정하지 않은 원고는 소설.
@@ -82,12 +83,10 @@ function renderPrefs(){
   b.setAttribute('aria-label', para ? 'blocks: ' + D.tipP + '. 누르면 block으로' : 'block: ' + D.tipS + '. 누르면 blocks로');
   $('#lenIcS').toggleAttribute('hidden', para); $('#lenIcP').toggleAttribute('hidden', !para);
   document.querySelectorAll('[data-tier]').forEach(x => { const on = x.dataset.tier === prefs.tier; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
-  $('#aiEnter2').checked = !!prefs.enter2;
   $('#aiSmartQ').checked = !!prefs.smartq;
 }
 $('#lenBtn').onclick = () => { prefs.len = prefs.len === 'para' ? 'short' : 'para'; savePrefs(); renderPrefs(); toast(prefs.len === 'para' ? 'blocks · 번개 한 번에 한 문단' : 'block · 번개 한 번에 한두 문장', 2200); };
 document.querySelectorAll('[data-tier]').forEach(b => { b.onclick = () => { prefs.tier = b.dataset.tier; savePrefs(); renderPrefs(); }; });
-$('#aiEnter2').onchange = () => { prefs.enter2 = $('#aiEnter2').checked; savePrefs(); };
 $('#aiSmartQ').onchange = () => { prefs.smartq = $('#aiSmartQ').checked; savePrefs(); };
 
 /* ================= 원고의 라이트닝 자료 lt ================= */
@@ -533,13 +532,6 @@ paper.addEventListener('input', e => {
   hideSug();
   if(undoSt){ undoSt = null; if($('#noticeText').textContent === undoMsg) $('#notice').hidden = true; }
   if(!e.isComposing) fixGap();
-  // 엔터 두 번: 키를 센 횟수가 아니라 '글 다음에 빈 줄이 생겼는지'로 본다 (한글 입력기 대비)
-  if(!prefs.enter2 || e.isComposing || e.inputType !== 'insertParagraph') return;
-  const b = caretBlock(); if(!b) return;
-  const pr = b.previousElementSibling, pp = pr && pr.previousElementSibling;
-  if(!pr || !pp || !isEmpty(b) || !isEmpty(pr) || isEmpty(pp)) return;
-  pr.remove();
-  bolt();
 });
 const SHEETS = ['tidyDlg', 'fragDlg', 'stormDlg', 'aiDlg'];
 const sheetOpen = () => SHEETS.find(id => !$('#' + id).hidden) || null;
