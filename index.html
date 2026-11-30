@@ -526,6 +526,15 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .ep-in{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--paper);font-size:14px}
 .ep-cover{display:flex;gap:14px;align-items:flex-start}
 #epCv{flex:none;width:132px;height:176px;border:1px solid var(--line);border-radius:4px;background:#EEEAE1}
+#epWorks{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:8px}
+#epWorks li small{display:block;margin-top:2px}
+.ep-wrow{display:flex;gap:2px;align-items:center}
+.ep-wrow .ep-in{flex:1;min-width:0}
+.ep-wb{flex:none;width:30px;height:30px;padding:0;font-size:15px;line-height:1}
+.ep-wb:disabled{opacity:.3}
+.ep-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ep-mark{display:flex;gap:10px;align-items:center}
+#epMarkCv{width:56px;height:56px;border-radius:50%;border:1px solid var(--line)}
 .ep-cbtns{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:0}
 .btnlike{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13.5px;background:var(--paper)}
 .btnlike:hover{background:var(--hover)}
@@ -675,8 +684,8 @@ button.danger:disabled{opacity:.4}
       <button id="dvPdf" class="mi fmt" role="menuitem">PDF<small>.pdf</small></button>
     </div>
     <hr>
-    <div class="mh">문서를 전자책으로<small>한글·워드·텍스트 파일을 원고로 열지 않고 바로 EPUB으로 바꿉니다</small></div>
-    <label id="convBtn" for="convIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 파일을 고르면 한꺼번에 바꿔 .zip 하나로">이 기기에서</label>
+    <div class="mh">문서를 전자책으로<small>한글·워드·텍스트 파일을 원고로 열지 않고 바로 EPUB으로. 여러 편은 한 권으로 묶습니다</small></div>
+    <label id="convBtn" for="convIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 편을 고르면 한 권으로 묶습니다(소설집·자료집)">이 기기에서</label>
     <button id="convDrive" class="mi" role="menuitem" title="HWP·HWPX·DOCX·TXT와 구글 문서">드라이브에서</button>
     <hr>
     <button id="exBackup" class="mi" role="menuitem">모든 원고 백업 (.json)<small>이 기기에 저장. 다른 기기·앱으로 옮길 때</small></button>
@@ -908,20 +917,22 @@ button.danger:disabled{opacity:.4}
     <div class="sheet-body ai-body">
       <p id="epWhat" class="ai-state"></p>
       <div id="epOne">
-        <h3>제목</h3>
+        <h3 id="epTitleL">제목</h3>
         <input id="epTitle" class="ep-in" type="text" autocomplete="off" aria-label="제목">
+        <div id="epWorksBox" hidden><h3>작품 <small class="hint">이 순서로 실립니다. 제목은 차례와 작품 첫 쪽에 들어갑니다</small></h3><ol id="epWorks"></ol></div>
         <p id="epFirstBox"><label class="ai-chk"><input id="epFirst" type="checkbox"> 원고 첫 줄은 제목이라 본문에서 뺍니다</label></p>
+        <p class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 편을 한 권으로 묶습니다">+ 작품 더하기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT와 구글 문서">+ 드라이브에서 더하기</button></p>
       </div>
-      <h3>작가 이름</h3>
-      <input id="epAuthor" class="ep-in" type="text" autocomplete="off" placeholder="표지와 첫 화면에 들어갑니다" aria-label="작가 이름">
+      <h3>프로필 그림 <small class="hint">표지 아래쪽에 동그랗게 들어갑니다. 이 기기에 기억합니다</small></h3>
+      <div class="ep-mark"><canvas id="epMarkCv" width="128" height="128" aria-label="프로필 그림" hidden></canvas><label for="markIn" id="epMarkPick" class="btnlike" tabindex="0">그림 고르기</label><button id="epMarkDel" type="button" hidden>빼기</button></div>
       <h3>표지</h3>
       <div class="ep-cover">
         <canvas id="epCv" width="300" height="400" aria-label="표지 미리 보기"></canvas>
         <div class="ep-cbtns">
-          <button id="epAgain" type="button">다른 모양</button>
+          <button id="epAgain" type="button">다른 색</button>
           <label for="coverIn" id="epPick" class="btnlike" tabindex="0">내 그림 쓰기</label>
           <button id="epAuto" type="button" hidden>자동 표지로</button>
-          <p id="epCoverNote" class="hint">제목과 작가 이름으로 표지를 그립니다. 흑백 전자잉크에서도 읽히는 먹색 그림입니다.</p>
+          <p id="epCoverNote" class="hint">무작위 색 바탕에 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.</p>
         </div>
       </div>
       <p class="hint">본문은 한 글자도 고치지 않고 그대로 옮깁니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.</p>
@@ -939,6 +950,8 @@ button.danger:disabled{opacity:.4}
   <input id="convIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="trIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,.txt,.docx,.hwp,.hwpx,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="coverIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
+  <input id="markIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
+  <input id="epAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
 <script src="config.js"></script>
 <script src="hwpx-template.js"></script>
