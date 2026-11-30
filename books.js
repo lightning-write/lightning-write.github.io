@@ -1,7 +1,7 @@
 /* 라이트닝 라이트 — 읽기 모드 · EPUB 만들기 · EPUB을 원고로 · PDF(인쇄)
    읽기 모드: HWP·HWPX·DOCX·TXT·PDF·EPUB을 열어 보기만 한다. 연 파일과 읽던 자리는 서재(library.js)에 두어
    「이어 읽기」로 다시 열고, 드라이브에 연결돼 있으면 다른 기기에서도 같은 자리부터 읽는다.
-   EPUB → 원고: 변환 모드(또는 편집 모드)에서 EPUB을 고르면 장 제목·별표·기울임·굵게를 살린 원고로 연다. epubBook은 번역 모드(translate.js)도 쓴다.
+   EPUB·PDF → 원고: 편집 모드에서 EPUB·PDF를 고르면 장 제목·별표·기울임·굵게를 살린 원고로 연다. epubBook은 번역 모드(translate.js)도 쓴다.
    EPUB: 크레마샤인(흑백 전자잉크)용 조판. 본문은 한 글자도 고치지 않는다. 표지는 제목·작가 이름으로 그린다.
    PDF: 본문 서식 그대로 인쇄 창을 띄운다('PDF로 저장'). */
 (() => {
@@ -845,7 +845,8 @@ async function pdfBook(f, onProgress){
 }
 
 /* EPUB·PDF → 편집할 수 있는 원고. 책의 글은 그대로 옮기고(장 제목·별표, EPUB은 기울임·굵게도), 원고 목록에 새로 만든다 */
-async function epubsToMs(fs, from){
+/* quiet: 편집 모드가 다른 파일과 함께 불러올 때. 알림을 띄우지 않고 못 읽은 파일은 quiet.bad에 넣는다 */
+async function epubsToMs(fs, from, quiet){
   W.closePops(); toast('글을 읽는 중…', 60000);
   const made = [], bad = [];
   for(const f of fs){
@@ -859,6 +860,7 @@ async function epubsToMs(fs, from){
     }catch(e){ bad.push(f.name + ': ' + errText(e)); }
   }
   $('#toast').hidden = true;
+  if(quiet){ quiet.bad.push(...bad); return made.length; }
   if(!made.length){ toast(bad[0] || '읽을 수 있는 파일이 없습니다', 9000); return 0; }
   const m = made[0], drive = from === 'drive' && W.Drive.enabled();
   const msg = made.length === 1
@@ -1220,18 +1222,14 @@ async function epubFromMs(dest){
 }
 $('#exEpub').onclick = () => epubFromMs('device');
 $('#dvEpub').onclick = () => epubFromMs('drive');
-/* 문서 파일 → EPUB. from: 'device' | 'drive' (저장할 곳의 처음 값) */
-async function convertFiles(fs, from){
+/* 저장 메뉴 「문서를 전자책으로」: HWP·HWPX·DOCX·TXT 파일을 원고로 만들지 않고 바로 EPUB으로 (여러 개면 .zip 하나).
+   from: 'device' | 'drive' (저장할 곳의 처음 값). EPUB·PDF를 원고로 여는 일은 편집 모드가 맡는다 */
+async function docsToEpub(fs, from){
   W.closePops();
-  // 전자책(EPUB)과 PDF는 편집 가능 문서로, 나머지 문서는 전자책으로
-  const books = [], rest = [];
-  for(const f of fs) (await isBookFile(f) ? books : rest).push(f);
-  if(books.length) await epubsToMs(books, from);
-  if(!rest.length) return;
-  fs = rest;
-  toast('문서를 읽는 중…', 20000);
   const docs = [], bad = [];
+  toast('문서를 읽는 중…', 20000);
   for(const f of fs){
+    if(await isBookFile(f)){ bad.push(f.name + ': EPUB·PDF는 전자책으로 바꿀 문서가 아닙니다. 고치려면 편집 모드로 여세요'); continue; }
     try{
       const paras = await readTextDoc(f);
       if(!paras.some(p => paraText(p).trim())) throw new Error('empty');
@@ -1241,10 +1239,10 @@ async function convertFiles(fs, from){
   }
   $('#toast').hidden = true;
   if(!docs.length){ toast(bad[0] || '읽을 수 있는 문서가 없습니다', 9000); return; }
-  if(bad.length) toast('읽지 못한 파일 ' + bad.length + '개는 뺐습니다 — ' + bad[0], 9000);
+  if(bad.length) toast('뺀 파일 ' + bad.length + '개 — ' + bad[0], 9000);
   openEpub(docs, docs.length === 1 ? '「' + docs[0].stem + '」을(를) 전자책으로 바꿉니다.' : '문서 ' + docs.length + '개를 전자책으로 바꿉니다.', from);
 }
-$('#convIn').onchange = () => { const fs = [...$('#convIn').files]; $('#convIn').value = ''; if(fs.length) convertFiles(fs, 'device'); };
+$('#convIn').onchange = () => { const fs = [...$('#convIn').files]; $('#convIn').value = ''; if(fs.length) docsToEpub(fs, 'device'); };
 
 /* ================= PDF 파일 (pdfout.js) ================= */
 async function pdfOut(){
@@ -1276,5 +1274,5 @@ window.addEventListener('keydown', e => {
   }
 }, true);
 
-window.__books = {pageMarks, readTextDoc, buildEpub, drawCover, readFile, convertFiles, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
+window.__books = {pageMarks, readTextDoc, buildEpub, drawCover, readFile, docsToEpub, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
 })();

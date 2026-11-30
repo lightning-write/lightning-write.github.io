@@ -519,7 +519,7 @@ const importErrors = {
   hwp_distribution: '배포용 문서는 열 수 없습니다. 한글에서 일반 문서로 저장해 주세요',
   hwp_empty: '문서에서 본문을 찾지 못했습니다', hwpx_empty: '문서에서 본문을 찾지 못했습니다',
   unknown_format: '한글 문서 형식이 아닙니다', backup: '라이트닝 라이트 원고 백업 파일이 아닙니다',
-  unsupported: 'HWP·HWPX·TXT·EPUB·PDF 파일이나 원고 백업(.json)만 불러올 수 있습니다'
+  unsupported: 'HWP·HWPX·DOCX·TXT·EPUB·PDF 파일이나 원고 백업(.json)만 불러올 수 있습니다'
 };
 $('#importBtn').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#fileIn').click(); } });
 let toastT;
@@ -536,30 +536,45 @@ $('#importBtn').addEventListener('click', () => {
     if(!opened) toast('이 화면에서는 기기의 파일 선택 창이 열리지 않습니다. 크롬이나 사파리에서 열어 주세요.', 10000);
   }, 1500);
 });
-$('#fileIn').onchange = () => { const f = $('#fileIn').files[0]; $('#fileIn').value = ''; if(f) importFile(f); };
-async function importFile(f){
+$('#fileIn').onchange = () => { const fs = [...$('#fileIn').files]; $('#fileIn').value = ''; if(fs.length) importFiles(fs, 'device'); };
+/* 편집 모드 불러오기: 한 파일이든 여러 파일이든. from: 'device' | 'drive' (EPUB·PDF를 연 뒤 「한글 파일로 저장」이 어디로 갈지) */
+const importErr = e => importErrors[e && e.message] || (window.__books && window.__books.errText ? window.__books.errText(e) : '이 파일을 읽지 못했습니다');
+async function readImport(f){   // HWP·HWPX·DOCX·TXT → {title, html}
   const ext = ((f.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
-  const title = f.name.replace(/\.(txt|hwp|hwpx|json)$/i, '');
+  const title = f.name.replace(/\.(txt|hwp|hwpx|docx)$/i, '');
+  const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+  const binary = (head[0] === 0x50 && head[1] === 0x4B) || (head[0] === 0xD0 && head[1] === 0xCF);
+  if(!binary && ext && ext !== 'txt' && ext !== 'text') throw new Error(ext === 'doc' ? 'doc_old' : 'unsupported');
+  if(binary) return {title, html: parasToHtml(window.__books ? await window.__books.readTextDoc(f) : await Hangul.read(f))};   // 한글·워드
+  const buf = await f.arrayBuffer(); let text;
+  try{ text = new TextDecoder('utf-8', {fatal: true}).decode(buf); }catch(e){ text = new TextDecoder('euc-kr').decode(buf); }
+  text = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  return {title, html: text.split('\n').map(l => l.trim() ? '<div>' + escapeHtml(l) + '</div>' : '<div><br></div>').join('')};
+}
+async function importFiles(fs, from){
   setSave('saving', '불러오는 중…');
-  try{
-    if(ext === 'json'){ const n = await importBackup(await f.text()); setSave('saved', '원고 ' + n + '편을 불러왔습니다'); return; }
-    if(window.__books && await window.__books.isBookFile(f)){   // 전자책·PDF는 글을 뽑아 원고로 연다(books.js)
-      setSave('saved', ''); if(await window.__books.epubsToMs([f], 'device')) setSave('saved', f.name + ' 불러옴'); return;
-    }
-    const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
-    const binary = (head[0] === 0x50 && head[1] === 0x4B) || (head[0] === 0xD0 && head[1] === 0xCF);
-    if(!binary && ext && ext !== 'txt' && ext !== 'text') throw new Error('unsupported');
-    let html;
-    if(binary) html = parasToHtml(await Hangul.read(f));
-    else {
-      const buf = await f.arrayBuffer(); let text;
-      try{ text = new TextDecoder('utf-8', {fatal: true}).decode(buf); }catch(e){ text = new TextDecoder('euc-kr').decode(buf); }
-      text = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-      html = text.split('\n').map(l => l.trim() ? '<div>' + escapeHtml(l) + '</div>' : '<div><br></div>').join('');
-    }
-    await newMs(title, html);
-    setSave('saved', f.name + ' 불러옴');
-  }catch(e){ setSave('error', importErrors[e && e.message] || '이 파일을 읽지 못했습니다'); }
+  const books = [], bad = [], many = fs.length > 1; let n = 0;
+  for(const f of fs){
+    try{
+      if(/\.json$/i.test(f.name)){ n += await importBackup(await f.text()); continue; }
+      if(window.__books && await window.__books.isBookFile(f)){ books.push(f); continue; }   // 전자책·PDF는 글을 뽑아 원고로 연다(books.js)
+      const {title, html} = await readImport(f);
+      await newMs(title, html); n++;
+    }catch(e){ bad.push(f.name + ': ' + importErr(e)); }
+  }
+  if(books.length){   // 한 파일이면 알림(「한글 파일로 저장」·PDF 안내)은 epubsToMs가 띄우고, 여러 파일이면 아래에서 한 번에 알린다
+    const q = many ? {bad: []} : null;
+    n += (await window.__books.epubsToMs(books, from || 'device', q)) || 0;
+    if(q) bad.push(...q.bad);
+  }
+  if(!many){
+    if(bad.length) setSave('error', bad[0].replace(/^[^:]*: /, ''));
+    else setSave('saved', /\.json$/i.test(fs[0].name) ? '원고 ' + n + '편을 불러왔습니다' : n ? fs[0].name + ' 불러옴' : '');
+    return n;
+  }
+  setSave(n ? 'saved' : 'error', n ? '원고 ' + n + '편을 불러왔습니다' : '불러온 원고가 없습니다');
+  if(bad.length) toast('읽지 못한 파일 ' + bad.length + '개 — ' + bad[0], 10000);
+  return n;
 }
 async function importBackup(text){
   const data = JSON.parse(text);
@@ -1072,10 +1087,10 @@ const Drive = (() => {
   if(savedRo && savedRo.exp > Date.now()) ro = savedRo;
   const roOk = () => !!ro && ro.exp > Date.now();
   const okExt = f => pickMode === 'read' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|pdf|epub)$/i.test(f.name || ''))
-    : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf)$/i.test(f.name || ''))
+    : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt)$/i.test(f.name || ''))
     : pickMode === 'translate' ? (f.mimeType === GDOC || /\.(epub|pdf|txt|docx|hwp|hwpx)$/i.test(f.name || ''))
-    : /\.(hwp|hwpx|txt|epub|pdf|json)$/i.test(f.name || '');
-  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·TXT·EPUB·PDF'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 변환', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서']};
+    : (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf|json)$/i.test(f.name || ''));
+  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 전자책으로', 'HWP·HWPX·DOCX·TXT·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서']};
   const dlg = $('#drvDlg'), dlgList = $('#drvList'), dlgMsg = $('#drvMsg'), dlgQ = $('#drvQ');
   const fmtSize = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
   const fmtDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
@@ -1122,9 +1137,9 @@ const Drive = (() => {
       const mode = pickMode;
       closePick();
       if(mode === 'read') await window.__books.readFile(file, f.name);
-      else if(mode === 'convert') await window.__books.convertFiles([file], 'drive');
+      else if(mode === 'convert') await window.__books.docsToEpub([file], 'drive');
       else if(mode === 'translate') await window.__tr.openFile(file);
-      else await importFile(file);
+      else await importFiles([file], 'drive');
     }catch(e){ dlgMsg.textContent = e.code === 'network' ? '인터넷에 연결되어 있지 않습니다.' : e.code === 'http' && e.status === 403 ? '이 파일은 받을 수 없습니다 (구글 문서는 10MB까지).' : '파일을 가져오지 못했습니다.'; }
   }
   function closePick(){ dlg.hidden = true; }
