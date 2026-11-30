@@ -17,7 +17,7 @@
 /* 책상 위 한 장의 원고: 도구는 필요할 때만 꺼내고, 접으면 종이만 남는다 */
 :root{
   --desk:#e3e6ea; --paper:#ffffff; --ink:#1f2328; --muted:#66707c; --line:#cdd3da;
-  --chrome:#f4f5f7; --hover:#e8ecf1; --accent:#2c4a6e; --accent-ink:#ffffff; --warn:#a4462b; --ok:#3d6b4a;
+  --chrome:#f4f5f7; --chrome2:#eaedf1; --hover2:#dde2e8; --hover:#e8ecf1; --accent:#2c4a6e; --accent-ink:#ffffff; --warn:#a4462b; --ok:#3d6b4a;
   --t-del:#a4462b; --t-del-bg:rgba(164,70,43,.11); --t-ins:#2e6a44; --t-ins-bg:rgba(46,120,72,.13); --t-memo:#56606c; --t-memo-bg:rgba(86,96,108,.12); --t-mat:#865710; --t-mat-bg:rgba(196,138,36,.17);
   --serif:'KoPub Batang','KoPubBatang Light','KoPub바탕체 Light','Noto Serif KR',serif;
   /* 본문을 뺀 모든 글꼴: 모든 기기에서 같게 보이도록 Noto Sans KR(본고딕) 웹 글꼴 하나로. 한 번 받으면 서비스 워커가 보관해 오프라인에서도 쓴다 */
@@ -27,7 +27,7 @@
 @media (prefers-color-scheme: dark){
   :root{
     --desk:#121518; --paper:#1c2025; --ink:#dedad2; --muted:#8e97a1; --line:#313740;
-    --chrome:#181b1f; --hover:#252a31; --accent:#93b3da; --accent-ink:#0e1620; --warn:#e3906f; --ok:#8cc49b;
+    --chrome:#181b1f; --chrome2:#121417; --hover2:#22272d; --hover:#252a31; --accent:#93b3da; --accent-ink:#0e1620; --warn:#e3906f; --ok:#8cc49b;
     --t-del:#e8977a; --t-del-bg:rgba(232,151,122,.14); --t-ins:#8fd1a2; --t-ins-bg:rgba(143,209,162,.13); --t-memo:#a3acb7; --t-memo-bg:rgba(163,172,183,.13); --t-mat:#e6bd6e; --t-mat-bg:rgba(230,189,110,.15);
     color-scheme:dark;
   }
@@ -89,8 +89,14 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .mi small{display:block;color:var(--muted);font-size:11.5px}
 .pop hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 /* 좁은 화면: 메뉴 단추는 둘째 줄로. 왼쪽 목록 단추(30px)와 틈(8px)만큼 밀어 제목과 같은 칸에서 시작한다.
+   메뉴 줄은 띠 전체 폭으로 제목 줄보다 살짝 짙게 칠해 두 줄을 가른다(--chrome2).
    자리가 모자라면(휴대폰에서 번개를 켰을 때) 단추 폭을 24px까지 줄여 한 줄에 다 들어가게 */
-@media (max-width:820px){ #bar .row{flex-wrap:wrap} #bar .icons{order:5;width:calc(100% - 38px);margin-left:38px;gap:0;justify-content:space-between;overflow-x:auto;scrollbar-width:none} #bar .icons > *{flex:none} #bar .icons > .icon{flex:0 1 30px;min-width:24px} }
+@media (max-width:820px){
+  #bar .row{flex-wrap:wrap;padding-bottom:0;--pl:max(16px,env(safe-area-inset-left,0px));--pr:max(16px,env(safe-area-inset-right,0px))}
+  #bar .icons{order:5;width:calc(100% + var(--pl) + var(--pr));margin:4px calc(-1 * var(--pr)) 0 calc(-1 * var(--pl));padding:3px var(--pr) 3px calc(var(--pl) + 38px);background:var(--chrome2);gap:0;justify-content:space-between;overflow-x:auto;scrollbar-width:none}
+  #bar .icons > *{flex:none} #bar .icons > .icon{flex:0 1 30px;min-width:24px}
+  #bar .icons > .icon:not([aria-pressed="true"]):hover,#bar .icons > .icon[aria-expanded="true"]{background:var(--hover2)}
+}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
 .btnlike{display:inline-block;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap;line-height:1.4;user-select:none}
 .btnlike:hover{background:var(--hover)}
