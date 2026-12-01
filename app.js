@@ -408,7 +408,17 @@ $('#scroll').addEventListener('scroll', () => {
   if(Math.abs(t - fabTop) > 4 || t <= 40) fabTop = t;
 }, {passive: true});
 
-function drawer(on){ app.classList.toggle('drawer', on); }
+function drawer(on){ if(on) alignSide(); app.classList.toggle('drawer', on); }
+/* 좁은 화면에서 원고 창(서랍)을 열면 톱니·새 원고 줄이 메뉴 줄과 같은 높이·같은 줄에 오게: 메뉴 줄 자리를 재어 서랍에 넘긴다.
+   메뉴가 숨어 있으면(집중 모드) 원래대로 */
+function alignSide(){
+  const sd = $('#side'), t = $('#tools').getBoundingClientRect();
+  if(narrow() && t.height){ sd.style.setProperty('--hd-top', t.top + 'px'); sd.style.setProperty('--hd-h', t.height + 'px'); sd.classList.add('hd-al'); }
+  else sd.classList.remove('hd-al');
+}
+new ResizeObserver(alignSide).observe($('#bar'));
+window.addEventListener('resize', alignSide);
+alignSide();
 $('#hideBtn').onclick = () => setFocus(true);
 $('#fab').onclick = () => setFocus(false);
 $('#sideBtn').onclick = () => {

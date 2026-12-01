@@ -258,6 +258,11 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
   #saveState{display:none}
 }
 @media (prefers-reduced-motion:reduce){#side{transition:none}}
+/* 서랍을 열면 톱니·새 원고 줄을 메뉴 줄과 같은 높이·같은 바탕으로(app.js alignSide가 --hd-top·--hd-h를 잼) */
+@media (max-width:820px){
+  #side.hd-al{padding-top:var(--hd-top)}
+  #side.hd-al > section:first-child > .side-head{min-height:var(--hd-h);margin:0 -12px 18px;padding:0 12px;background:var(--chrome2)}
+}
 /* ---------- 라이트닝: 번개 · build · bricks · 스토밍 · 위치 띠 ---------- */
 :root{--live:rgba(44,74,110,.08); --scrim:rgba(18,22,28,.32)}
 @media (prefers-color-scheme: dark){ :root{--live:rgba(147,179,218,.11); --scrim:rgba(0,0,0,.5)} }
