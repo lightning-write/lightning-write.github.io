@@ -1381,19 +1381,18 @@ const Drive = (() => {
     return '드라이브에 저장하지 못했습니다';
   }
 
+  let tapAt = 0;   // 메뉴 동기화 단추를 누른 때(그 뒤 실패하면 알림)
   function render(){
-    const s = $('#syncState'), tag = $('#syncTag'), btn = $('#syncBtn'), now = $('#syncNowBtn'), tb = $('#syncTb');
-    s.classList.remove('err'); tag.classList.remove('err');
+    const s = document.createElement('div'), tag = $('#syncTag'), tb = $('#syncTb');   // 상태 글은 메뉴 동기화 단추의 말풍선(과 실패 알림)으로만
+    tag.classList.remove('err');
     const pending = list.filter(x => x.dirty).length;
     // 메뉴의 동기화 단추 한 개: 연결 전(off)·맞추는 중·오프라인·다시 연결·실패·맞춤(ok)
     const tbSt = !CID ? 'none' : !wanted ? 'off' : st === 'syncing' ? 'syncing' : st === 'offline' ? 'offline'
       : (st === 'expired' || (!tokenOk() && st !== 'error')) ? 'expired' : st === 'error' ? 'error' : 'ok';
     const set = (html, tagText, b, showNow, err) => {
-      s.innerHTML = html; tag.textContent = tagText;
-      btn.hidden = !b; if(b){ btn.textContent = b; btn.setAttribute('aria-label', b); }
-      now.hidden = !showNow;
-      $('#driveOffBtn').hidden = !(CID && wanted);
-      if(err){ s.classList.add('err'); tag.classList.add('err'); }
+      s.innerHTML = html.replace(/<br>/g, ' '); tag.textContent = tagText;
+      $('#driveOffRow').hidden = !(CID && wanted);
+      if(err){ tag.classList.add('err'); if(Date.now() - tapAt < 20000){ tapAt = 0; toast(s.textContent.trim(), 6000); } }   // 단추를 눌러 생긴 실패는 휴대폰에서도 보이게 알림으로
       tb.hidden = tbSt === 'none'; tb.dataset.st = tbSt; tb.classList.toggle('err', !!err && tbSt === 'off');
       const name = {off: b || '드라이브 연결', syncing: '동기화 중…', offline: '오프라인', expired: '다시 연결', error: '동기화 실패 · 누르면 다시', ok: '동기화'}[tbSt] || '동기화';
       tb.dataset.tip = name; tb.dataset.tipD = s.textContent.trim(); tb.setAttribute('aria-label', name + ' — ' + s.textContent.trim());
@@ -1414,11 +1413,9 @@ const Drive = (() => {
     return set('<b>구글 드라이브 연결됨</b>' + p, '드라이브 연결됨' + p, null, true);
   }
 
-  $('#syncBtn').onclick = connect;
-  $('#syncNowBtn').onclick = () => { flush().then(sync); };
   $('#syncTb').addEventListener('mousedown', e => e.preventDefault());   // 본문 커서·선택을 그대로 두고
   $('#syncTb').onclick = () => {
-    const k = $('#syncTb').dataset.st;
+    const k = $('#syncTb').dataset.st; tapAt = Date.now();
     if(k === 'off' || k === 'expired') return connect();
     if(k === 'syncing') return;
     if(k === 'offline') return toast('오프라인입니다. 원고는 이 기기에 저장되고, 인터넷에 연결되면 드라이브에 올라갑니다', 3500);
@@ -1426,7 +1423,7 @@ const Drive = (() => {
   };
   $('#driveOffBtn').onclick = () => {
     const b = $('#driveOffBtn');
-    const off = () => { b.classList.remove('arm'); b.textContent = '연결 끊기'; b.setAttribute('aria-label', '드라이브 연결 끊기'); };
+    const off = () => { b.classList.remove('arm'); b.textContent = '드라이브 연결만 끊기'; b.setAttribute('aria-label', '드라이브 연결만 끊기'); };
     if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = '한 번 더 누르면 끊깁니다'; b.setAttribute('aria-label', '한 번 더 누르면 드라이브 연결이 끊깁니다'); setTimeout(off, 3000); return; }
     off(); disconnect();
   };
