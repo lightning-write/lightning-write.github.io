@@ -104,7 +104,8 @@ $('#boltSw').onclick = () => {
   else if(st === 'short') prefs.len = 'para';
   else { prefs.bolt = false; prefs.len = 'short'; stopGen(); hideSug(); }
   savePrefs(); renderBoltSw();
-  if(prefs.bolt) toast(prefs.len === 'para' ? 'blocks' : 'block', 1500);
+  if(prefs.bolt) toast(prefs.len === 'para' ? '길게' : '짧게', 1500);
+  else if(/^(짧게|길게)$/.test($('#toast').textContent)) $('#toast').hidden = true;   // 끌 때 남은 알림은 거둠
 };
 renderBoltSw();
 document.querySelectorAll('[data-tier]').forEach(b => { b.onclick = () => { prefs.tier = b.dataset.tier; savePrefs(); renderPrefs(); }; });
