@@ -174,7 +174,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #outline li button:hover{background:var(--hover)}
 #outline .empty,.hint{color:var(--muted);font-size:12px;line-height:1.6;padding:2px 8px}
 .hint{margin:6px 0 0}
-.side-set{margin-left:-6px}   /* 원고 창 왼쪽 위 설정(톱니): 아이콘 선을 원고 제목 줄에 맞춤 */
+.side-set{margin-left:0}   /* 원고 창 왼쪽 위 설정(톱니): 톱니 왼쪽 끝을 아래 원고 제목 글자의 왼쪽 끝에 맞춤 */
 #side > section:first-child > .side-head{margin-bottom:18px}   /* 톱니·새 원고 줄과 원고 목록 사이를 띄움 */
 .drv-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 #driveOffBtn.arm{color:#fff;background:var(--warn)}
@@ -258,10 +258,10 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
   #saveState{display:none}
 }
 @media (prefers-reduced-motion:reduce){#side{transition:none}}
-/* 서랍을 열면 톱니·새 원고 줄을 메뉴 줄과 같은 높이·같은 바탕으로(app.js alignSide가 --hd-top·--hd-h를 잼) */
+/* 서랍을 열면 톱니·새 원고 줄을 메뉴 줄과 같은 높이로(app.js alignSide가 --hd-top·--hd-h를 잼). 바탕은 원고 창 그대로 */
 @media (max-width:820px){
   #side.hd-al{padding-top:var(--hd-top)}
-  #side.hd-al > section:first-child > .side-head{min-height:var(--hd-h);margin:0 -12px 18px;padding:0 12px;background:var(--chrome2)}
+  #side.hd-al > section:first-child > .side-head{min-height:var(--hd-h)}
 }
 /* ---------- 라이트닝: 번개 · build · bricks · 스토밍 · 위치 띠 ---------- */
 :root{--live:rgba(44,74,110,.08); --scrim:rgba(18,22,28,.32)}
