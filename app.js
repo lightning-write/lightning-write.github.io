@@ -109,6 +109,12 @@ function stats(){
 const chapRe = /^(제\s*\d+\s*[장화부막편]|\d+\s*[.)]\s|#\s)/;
 let olTimer;
 function outlineSoon(){ clearTimeout(olTimer); olTimer = setTimeout(outline, 500); }
+/* 장면 목록은 접어 두고(기기마다 기억), 「장면」 줄을 누르면 펼친다 */
+function olOpen(on){
+  $('#olToggle').setAttribute('aria-expanded', String(on)); $('#outline').hidden = !on; $('#outlineSec').classList.toggle('open', on);
+}
+olOpen(!!lsGet('ol-open', false));
+$('#olToggle').onclick = () => { const on = $('#olToggle').getAttribute('aria-expanded') !== 'true'; olOpen(on); lsSet('ol-open', on); };
 /* 장면 목록: '제1장'·'1. '·'# '으로 시작하는 장 제목, 기호만 있는 줄(*, ***, ＊ …), 숫자만 있는 줄로 나눈 자리를 모은다.
    나눈 자리가 하나도 없으면 칸째 숨긴다. */
 const sceneRe = /^[\s*＊✱✲⁂∗★☆◆◇○●·•~\-–—]+$/;
@@ -133,6 +139,7 @@ function outline(){
     });
   }
   $('#outlineSec').hidden = !items.length;
+  $('#olCount').textContent = items.length ? String(items.length) : '';
   for(const it of items){
     const li = document.createElement('li'), b = document.createElement('button');
     const t = document.createElement('span'); t.className = 'ol-t' + (it.chap ? ' chap' : ''); t.textContent = it.t.slice(0, 40);
@@ -489,7 +496,7 @@ function replaceIn(f, r, once){
   return done;
 }
 function openFind(){ $('#findbox').hidden = false; if(prefs.focus) setFocus(false); $('#fFind').focus(); $('#fFind').select(); }
-$('#findBtn').onclick = () => { if($('#findbox').hidden) openFind(); else $('#findbox').hidden = true; };
+// 찾기·바꾸기는 메뉴 단추 없이 Ctrl+F(⌘F)로만 연다
 $('#fClose').onclick = () => { $('#findbox').hidden = true; paper.focus(); };
 $('#fCount').onclick = () => { const f = $('#fFind').value; $('#fInfo').textContent = f ? (plain().split(f).length - 1) + '건 있습니다' : '찾을 말을 입력하세요'; };
 $('#fOne').onclick = () => { const n = replaceIn($('#fFind').value, $('#fRep').value, true); $('#fInfo').textContent = n ? '1건 바꿨습니다' : '찾는 말이 없습니다'; if(n) onEdit(); };
@@ -962,8 +969,8 @@ async function saveTo(dest, kind, out){
 }
 function driveReady(){
   if(Drive.enabled()) return true;
-  setSave('error', '구글 드라이브에 연결되어 있지 않습니다. 목록 아래에서 먼저 연결해 주세요');
-  toast('구글 드라이브에 연결되어 있지 않습니다. 원고 목록 아래 구름 단추로 먼저 연결해 주세요', 7000);
+  setSave('error', '구글 드라이브에 연결되어 있지 않습니다. 메뉴의 구름 단추로 먼저 연결해 주세요');
+  toast('구글 드라이브에 연결되어 있지 않습니다. 메뉴(저장 단추 옆)의 구름 단추로 먼저 연결해 주세요', 7000);
   return false;
 }
 for(const kind of ['hwpx', 'docx', 'txt']){
@@ -1369,21 +1376,27 @@ const Drive = (() => {
   function errorText(e){
     const c = e && e.code;
     if(c === 'network') return '인터넷에 연결되어 있지 않습니다. 연결된 뒤 다시 시도해 주세요';
-    if(c === 'auth') return '드라이브 연결이 만료되었습니다. 목록 아래 \'다시 연결\'을 눌러 주세요';
+    if(c === 'auth') return '드라이브 연결이 만료되었습니다. 메뉴의 동기화 단추를 눌러 다시 연결해 주세요';
     if(c === 'http' && e.status === 403) return '드라이브가 요청을 거절했습니다 (용량이나 권한을 확인해 주세요)';
     return '드라이브에 저장하지 못했습니다';
   }
 
   function render(){
-    const s = $('#syncState'), tag = $('#syncTag'), btn = $('#syncBtn'), now = $('#syncNowBtn');
+    const s = $('#syncState'), tag = $('#syncTag'), btn = $('#syncBtn'), now = $('#syncNowBtn'), tb = $('#syncTb');
     s.classList.remove('err'); tag.classList.remove('err');
     const pending = list.filter(x => x.dirty).length;
+    // 메뉴의 동기화 단추 한 개: 연결 전(off)·맞추는 중·오프라인·다시 연결·실패·맞춤(ok)
+    const tbSt = !CID ? 'none' : !wanted ? 'off' : st === 'syncing' ? 'syncing' : st === 'offline' ? 'offline'
+      : (st === 'expired' || (!tokenOk() && st !== 'error')) ? 'expired' : st === 'error' ? 'error' : 'ok';
     const set = (html, tagText, b, showNow, err) => {
       s.innerHTML = html; tag.textContent = tagText;
-      btn.hidden = !b; if(b){ btn.dataset.tip = b; btn.setAttribute('aria-label', b); }
+      btn.hidden = !b; if(b){ btn.textContent = b; btn.setAttribute('aria-label', b); }
       now.hidden = !showNow;
       $('#driveOffBtn').hidden = !(CID && wanted);
       if(err){ s.classList.add('err'); tag.classList.add('err'); }
+      tb.hidden = tbSt === 'none'; tb.dataset.st = tbSt; tb.classList.toggle('err', !!err && tbSt === 'off');
+      const name = {off: b || '드라이브 연결', syncing: '동기화 중…', offline: '오프라인', expired: '다시 연결', error: '동기화 실패 · 누르면 다시', ok: '동기화'}[tbSt] || '동기화';
+      tb.dataset.tip = name; tb.dataset.tipD = s.textContent.trim(); tb.setAttribute('aria-label', name + ' — ' + s.textContent.trim());
     };
     if(!CID) return set('<b>구글 드라이브 동기화 꺼짐</b><br>설정 안내서의 2단계를 마치면 켤 수 있습니다. 지금은 이 기기에만 저장됩니다.', '이 기기에 저장', null, false);
     if(!wanted){
@@ -1403,10 +1416,18 @@ const Drive = (() => {
 
   $('#syncBtn').onclick = connect;
   $('#syncNowBtn').onclick = () => { flush().then(sync); };
+  $('#syncTb').addEventListener('mousedown', e => e.preventDefault());   // 본문 커서·선택을 그대로 두고
+  $('#syncTb').onclick = () => {
+    const k = $('#syncTb').dataset.st;
+    if(k === 'off' || k === 'expired') return connect();
+    if(k === 'syncing') return;
+    if(k === 'offline') return toast('오프라인입니다. 원고는 이 기기에 저장되고, 인터넷에 연결되면 드라이브에 올라갑니다', 3500);
+    flush().then(sync);
+  };
   $('#driveOffBtn').onclick = () => {
     const b = $('#driveOffBtn');
-    const off = () => { b.classList.remove('arm'); b.dataset.tip = '연결 끊기'; b.setAttribute('aria-label', '드라이브 연결 끊기'); };
-    if(!b.classList.contains('arm')){ b.classList.add('arm'); b.dataset.tip = '한 번 더 누르면 끊깁니다'; b.setAttribute('aria-label', '한 번 더 누르면 드라이브 연결이 끊깁니다'); toast('한 번 더 누르면 드라이브 연결을 끊습니다', 3000); setTimeout(off, 3000); return; }
+    const off = () => { b.classList.remove('arm'); b.textContent = '연결 끊기'; b.setAttribute('aria-label', '드라이브 연결 끊기'); };
+    if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = '한 번 더 누르면 끊깁니다'; b.setAttribute('aria-label', '한 번 더 누르면 드라이브 연결이 끊깁니다'); setTimeout(off, 3000); return; }
     off(); disconnect();
   };
   window.addEventListener('online', () => soon(300));
@@ -1548,9 +1569,9 @@ if('serviceWorker' in navigator && location.protocol !== 'file:'){
   }).catch(() => {});
 }
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
-$('#installBtn').onclick = async () => { if(!installEvt) return; installEvt.prompt(); try{ await installEvt.userChoice; }catch(e){} installEvt = null; $('#installBtn').hidden = true; };
-window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installRow').hidden = false; });   // 설치 단추는 설정 창 맨 위
+$('#installBtn').onclick = async () => { if(!installEvt) return; installEvt.prompt(); try{ await installEvt.userChoice; }catch(e){} installEvt = null; $('#installRow').hidden = true; };
+window.addEventListener('appinstalled', () => { $('#installRow').hidden = true; });
 
 /* ---------- 시작 ---------- */
 window.__wongo = {newMs, parasToHtml, download, saveTo, driveReady, fileBase, titleVal, setSave, importErrors, paragraphs, DB, Drive, flush, cur: () => cur, onEdit, notice, toast, outline, refreshList, prefs, savePrefs, narrow, closePops, chapRe, sceneRe, numRe, saveLt, mergeLt};
@@ -1565,6 +1586,6 @@ window.__wongo = {newMs, parasToHtml, download, saveTo, driveReady, fileBase, ti
   paper.contentEditable = 'true';
   setSave('saved', '');
   Drive.start();
-  if(moved && !Drive.enabled()) notice('새 주소로 옮겨 왔습니다. 원고 목록 아래 「드라이브 연결」을 누르면 드라이브의 원고가 이 주소로 내려옵니다.');
+  if(moved && !Drive.enabled()) notice('새 주소로 옮겨 왔습니다. 메뉴의 구름 단추(드라이브 연결)를 누르면 드라이브의 원고가 이 주소로 내려옵니다.');
 })();
 })();

@@ -174,15 +174,34 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #outline li button:hover{background:var(--hover)}
 #outline .empty,.hint{color:var(--muted);font-size:12px;line-height:1.6;padding:2px 8px}
 .hint{margin:6px 0 0}
-#syncBox{margin-top:auto;border-top:1px solid var(--line);padding:14px 8px 0;display:flex;flex-direction:column;gap:8px}
-#syncState{font-size:12.5px;line-height:1.6;color:var(--muted)}
-#syncState b{color:var(--ink);font-weight:500}
-#syncState.err{color:var(--warn)}
+#syncBox{margin-top:auto;border-top:1px solid var(--line);padding:10px 8px 0;display:flex;flex-direction:column;gap:8px}
 .syncBtns{display:flex;gap:2px;align-items:center}
 .syncBtns #setBtn{margin-left:auto}
-#syncBtn{color:var(--accent-ink);background:var(--accent)}
-#syncBtn:hover{background:var(--accent);filter:brightness(1.1)}
+#syncState b{color:var(--ink);font-weight:500}
+#syncState.err{color:var(--warn)}
+.drv-btns{display:flex;flex-wrap:wrap;gap:6px}
 #driveOffBtn.arm{color:#fff;background:var(--warn)}
+.set-install{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+/* 메뉴의 동기화 단추: 연결 전엔 구름, 연결되면 화살표(맞추는 중엔 돎), 다시 연결·실패는 주황 점, 오프라인은 흐리게 */
+#syncTb{position:relative}
+#syncTb .ic-cloud{display:none}
+#syncTb[data-st="off"] .ic-sync{display:none}
+#syncTb[data-st="off"] .ic-cloud{display:block}
+#syncTb[data-st="syncing"] .ic-sync{animation:lwspin 1s linear infinite}
+@keyframes lwspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#syncTb[data-st="syncing"] .ic-sync{animation-duration:3s}}
+#syncTb .dot{display:none;position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--warn);pointer-events:none}
+#syncTb[data-st="expired"],#syncTb[data-st="error"],#syncTb.err{color:var(--warn)}
+#syncTb[data-st="expired"] .dot,#syncTb[data-st="error"] .dot,#syncTb.err .dot{display:block}
+#syncTb[data-st="offline"]{opacity:.45}
+/* 장면 목록 접기 */
+.side-tg{display:flex;align-items:center;gap:6px;width:100%;background:transparent;border:0;padding:2px 0;cursor:pointer;color:var(--muted);text-align:left}
+.side-tg h2{flex:none}
+.side-tg .n{font-size:11.5px;color:var(--muted)}
+.side-tg svg{width:14px;height:14px;margin-left:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.side-tg[aria-expanded="true"] svg{transform:rotate(90deg)}
+#outlineSec .side-head{margin-bottom:0}
+#outlineSec.open .side-head{margin-bottom:8px}
 
 #backdrop{display:none}
 #scroll{flex:1;min-width:0;overflow:auto;padding:0 24px;background:var(--paper)}
@@ -663,9 +682,9 @@ button.danger:disabled{opacity:.4}
         <button data-cmd="undo" class="icon" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
         <button data-cmd="redo" class="icon" title="다시하기 (Ctrl+Y)" aria-label="다시하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <button id="fmtBtn" class="icon" data-pop="fmtPop" aria-haspopup="true" aria-expanded="false" title="서식 (글꼴·크기·줄간격·들여쓰기)" aria-label="서식"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></button>
-        <button id="findBtn" class="icon" title="찾기·바꾸기 (Ctrl+F)" aria-label="찾기·바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
         <button id="openBtn" class="icon" data-pop="openPop" aria-haspopup="true" aria-expanded="false" title="불러오기" aria-label="불러오기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
         <button id="exportBtn" class="icon" data-pop="exportMenu" aria-haspopup="true" aria-expanded="false" title="저장·내보내기" aria-label="저장·내보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+        <button id="syncTb" class="icon" type="button" data-tip="동기화" aria-label="동기화" hidden><svg class="ic-sync" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg><svg class="ic-cloud" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 18H7a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.6 8.3 4 4 0 0 1 17 18h-1"/><path d="M12 20v-7M9.5 15.5 12 13l2.5 2.5"/></svg><i class="dot"></i></button>
         <span class="sep"></span>
         <button id="tidyBtn" class="icon" data-tip="build" data-tip-d="쓴 데까지 맞춤법·띄어쓰기·군더더기를 정리합니다. 바뀐 곳을 보고 받을 것만 고릅니다" aria-label="build: 쓴 데까지 정리"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 4.5 6 6-2.5 2.5-6-6z"/><path d="M12.2 8.2 4.4 16a1.6 1.6 0 0 0 2.3 2.3l7.8-7.8"/></svg></button>
         <button id="fragBtn" class="icon" data-tip="bricks" data-tip-d="떠오른 소재를 모아 두는 조각함. 번개와 build가 꼭 맞는 자리에만 씁니다" aria-label="bricks: 조각함"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/></svg><span id="fragN" class="badge"></span></button>
@@ -763,17 +782,12 @@ button.danger:disabled{opacity:.4}
         </div>
       </section>
       <section id="outlineSec" hidden>
-        <div class="side-head"><h2>장면</h2></div>
-        <ul id="outline"></ul>
+        <div class="side-head"><button id="olToggle" class="side-tg" type="button" aria-expanded="false" aria-controls="outline"><h2>장면</h2><span id="olCount" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
+        <ul id="outline" hidden></ul>
       </section>
       <div id="syncBox">
-        <div id="syncState">구글 드라이브</div>
         <div class="syncBtns">
-          <button id="syncBtn" class="icon sm" hidden data-tip="드라이브 연결" data-tip-d="구글 드라이브에 연결하면 다른 기기와 원고가 이어집니다" aria-label="드라이브 연결"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.6 8.3 4 4 0 0 1 17 18z"/><path d="M12 15v-5M9.5 12.5 12 10l2.5 2.5"/></svg></button>
-          <button id="syncNowBtn" class="icon sm" hidden data-tip="지금 동기화" data-tip-d="드라이브와 지금 바로 맞춥니다" aria-label="지금 동기화"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg></button>
-          <button id="driveOffBtn" class="icon sm" hidden data-tip="연결 끊기" data-tip-d="이 기기와 드라이브의 연결을 끊습니다. 원고는 이 기기에 남습니다" aria-label="드라이브 연결 끊기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.6 8.3 4 4 0 0 1 17 18z"/><path d="M4 4l16 16"/></svg></button>
-          <button id="installBtn" class="icon sm" hidden data-tip="앱으로 설치" data-tip-d="홈 화면·바탕화면에 앱으로 설치합니다" aria-label="앱으로 설치"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg></button>
-          <button id="setBtn" class="icon sm" data-tip="설정" data-tip-d="lightning(Gemini 키·모델·번개 속도)과 이 기기 초기화" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button id="setBtn" class="icon sm" data-tip="설정" data-tip-d="lightning(Gemini 키·모델·번개 속도), 구글 드라이브 연결, 이 기기 초기화" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         </div>
       </div>
     </aside>
@@ -879,6 +893,7 @@ button.danger:disabled{opacity:.4}
   <div class="sheet-box">
     <header class="sheet-head"><h2 id="aiTitle">설정</h2><button id="aiClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body ai-body">
+      <p id="installRow" class="set-install" hidden><button id="installBtn" type="button">앱으로 설치</button> <span class="hint">홈 화면·바탕화면에 앱으로 설치합니다</span></p>
       <details class="set-sec" id="setAi" open>
         <summary><span>lightning</span><small>Gemini API 키 · 모델 · 번개 속도</small></summary>
         <div class="set-in">
@@ -903,6 +918,14 @@ button.danger:disabled{opacity:.4}
       <h3>알아 둘 점</h3>
       <p class="hint">무료 등급으로 보낸 글은 구글이 제품 개선에 쓸 수 있고, 사람이 읽을 수도 있다고 약관에 적혀 있습니다(유료 등급은 쓰지 않음). 초고를 쓰는 데에는 쓰되, 그 점은 알고 쓰세요. 번개는 커서 앞 3,000자 안팎과 조각·개요를, build는 정리할 부분과 앞뒤 문맥을, 스토밍은 브레인스토밍과 원고 발췌를 보냅니다.</p>
       <p><button id="aiForget" type="button" class="ghost" hidden>이 기기에서 키 지우기</button></p>
+</div>
+      </details>
+      <details class="set-sec" id="setDrive">
+        <summary><span>구글 드라이브</span><small>동기화 상태 · 연결 · 연결 끊기</small></summary>
+        <div class="set-in">
+      <p id="syncState" class="ai-state">구글 드라이브</p>
+      <p class="drv-btns"><button id="syncBtn" type="button" class="primary" hidden>드라이브 연결</button><button id="syncNowBtn" type="button" hidden>지금 동기화</button><button id="driveOffBtn" type="button" class="ghost" hidden>연결 끊기</button></p>
+      <p class="hint">메뉴의 동기화 단추(저장 단추 옆)로도 연결하고 바로 맞출 수 있습니다. 돌고 있으면 맞추는 중, 주황이면 다시 연결하거나 다시 눌러야 하는 상태, 흐리면 오프라인입니다.</p>
 </div>
       </details>
       <details class="set-sec" id="setReset">
