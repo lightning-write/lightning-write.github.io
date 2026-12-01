@@ -109,18 +109,20 @@ function stats(){
 const chapRe = /^(제\s*\d+\s*[장화부막편]|\d+\s*[.)]\s|#\s)/;
 let olTimer;
 function outlineSoon(){ clearTimeout(olTimer); olTimer = setTimeout(outline, 500); }
-/* 장면 목록은 접어 두고(기기마다 기억), 「장면」 줄을 누르면 펼친다 */
+/* 장면 목록은 원고 목록에서 지금 원고 바로 밑에 붙여 보인다(renderList가 옮겨 붙임).
+   접어 두고(기기마다 기억), 「장면」 줄을 누르면 펼친다 */
+const olSec = $('#outlineSec'), olUl = $('#outline'), olCnt = $('#olCount'), olTg = $('#olToggle');
 function olOpen(on){
-  $('#olToggle').setAttribute('aria-expanded', String(on)); $('#outline').hidden = !on; $('#outlineSec').classList.toggle('open', on);
+  olTg.setAttribute('aria-expanded', String(on)); olUl.hidden = !on; olSec.classList.toggle('open', on);
 }
 olOpen(!!lsGet('ol-open', false));
-$('#olToggle').onclick = () => { const on = $('#olToggle').getAttribute('aria-expanded') !== 'true'; olOpen(on); lsSet('ol-open', on); };
+olTg.onclick = () => { const on = olTg.getAttribute('aria-expanded') !== 'true'; olOpen(on); lsSet('ol-open', on); };
 /* 장면 목록: '제1장'·'1. '·'# '으로 시작하는 장 제목, 기호만 있는 줄(*, ***, ＊ …), 숫자만 있는 줄로 나눈 자리를 모은다.
    나눈 자리가 하나도 없으면 칸째 숨긴다. */
 const sceneRe = /^[\s*＊✱✲⁂∗★☆◆◇○●·•~\-–—]+$/;
 const numRe = /^(\d{1,3}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]+)\.?$/;
 function outline(){
-  const ul = $('#outline'); ul.textContent = '';
+  const ul = olUl; ul.textContent = '';
   const blocks = [...paper.children];
   const textOf = el => el.innerText.replace(/\s+/g, ' ').trim();
   const kindOf = el => { const t = textOf(el); if(!t) return null; if(el.classList.contains('chap') || chapRe.test(t)) return 'chap'; if(numRe.test(t)) return 'num'; if(sceneRe.test(t)) return 'div'; return null; };
@@ -138,8 +140,9 @@ function outline(){
       else { scene++; items.push({el: m.el, t: m.k === 'num' ? textOf(m.el).replace(/\.$/, '') : '장면 ' + scene, s: f ? f.t : ''}); }
     });
   }
-  $('#outlineSec').hidden = !items.length;
-  $('#olCount').textContent = items.length ? String(items.length) : '';
+  olSec.hidden = !items.length;
+  if(olSec.parentNode && olSec.parentNode.classList && olSec.parentNode.classList.contains('ms-ol')) olSec.parentNode.hidden = !items.length;
+  olCnt.textContent = items.length ? String(items.length) : '';
   for(const it of items){
     const li = document.createElement('li'), b = document.createElement('button');
     const t = document.createElement('span'); t.className = 'ol-t' + (it.chap ? ' chap' : ''); t.textContent = it.t.slice(0, 40);
@@ -177,6 +180,7 @@ function renderList(){
     const del = document.createElement('button'); del.className = 'ms-del'; del.textContent = '삭제'; del.title = '휴지통으로 옮기기';
     del.onclick = () => trashMs(m.id);
     li.append(open, del); ul.appendChild(li);
+    if(cur && cur.id === m.id){ const ol = document.createElement('li'); ol.className = 'ms-ol'; ol.hidden = olSec.hidden; ol.appendChild(olSec); ul.appendChild(ol); }   // 장면 목록은 지금 원고 밑에
   }
 }
 

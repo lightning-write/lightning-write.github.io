@@ -199,7 +199,12 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .side-tg svg{width:14px;height:14px;margin-left:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .side-tg[aria-expanded="true"] svg{transform:rotate(90deg)}
 #outlineSec .side-head{margin-bottom:0}
-#outlineSec.open .side-head{margin-bottom:8px}
+#outlineSec.open .side-head{margin-bottom:4px}
+/* 지금 원고 칸 밑에 붙은 장면 줄: 제목보다 안쪽으로 들이고, 원고 칸과 한 덩어리로 칠한다 */
+#msList .ms.on:has(+ .ms-ol:not([hidden])){border-radius:7px 7px 0 0}
+#msList .ms-ol{background:var(--hover);border-radius:0 0 7px 7px;padding:0 8px 7px 22px;margin-top:-2px}
+#msList .ms-ol .side-tg{padding:0}
+#msList .ms-ol #outline li button{padding:5px 8px}
 
 #backdrop{display:none}
 #scroll{flex:1;min-width:0;overflow:auto;padding:0 24px;background:var(--paper)}
