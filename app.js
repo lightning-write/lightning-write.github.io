@@ -498,34 +498,14 @@ $('#newClose').onclick = closeNew;
 newDlg.addEventListener('click', e => { if(e.target === newDlg) closeNew(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !newDlg.hidden){ closeNew(); e.stopPropagation(); } }, true);
 
-/* ---------- 찾기 · 바꾸기 ---------- */
-function textNodes(){ const w = document.createTreeWalker(paper, NodeFilter.SHOW_TEXT); const a = []; let n; while((n = w.nextNode())) a.push(n); return a; }
-function replaceIn(f, r, once){
-  if(!f) return 0; let done = 0;
-  for(const n of textNodes()){
-    if(!n.nodeValue.includes(f)) continue;
-    if(once){ n.nodeValue = n.nodeValue.replace(f, () => r); return 1; }
-    const parts = n.nodeValue.split(f); done += parts.length - 1; n.nodeValue = parts.join(r);
-  }
-  return done;
-}
-function openFind(){ $('#findbox').hidden = false; if(prefs.focus) setFocus(false); $('#fFind').focus(); $('#fFind').select(); }
-// 찾기·바꾸기: 아래 정보란의 글 종류 옆 돋보기, 또는 Ctrl+F(⌘F)
-$('#findBtn').addEventListener('mousedown', e => e.preventDefault());   // 본문에서 고른 글을 그대로 두고
-$('#findBtn').onclick = () => { if($('#findbox').hidden) openFind(); else { $('#findbox').hidden = true; paper.focus(); } };
-$('#fClose').onclick = () => { $('#findbox').hidden = true; paper.focus(); };
-$('#fCount').onclick = () => { const f = $('#fFind').value; $('#fInfo').textContent = f ? (plain().split(f).length - 1) + '건 있습니다' : '찾을 말을 입력하세요'; };
-$('#fOne').onclick = () => { const n = replaceIn($('#fFind').value, $('#fRep').value, true); $('#fInfo').textContent = n ? '1건 바꿨습니다' : '찾는 말이 없습니다'; if(n) onEdit(); };
-$('#fAll').onclick = () => { const n = replaceIn($('#fFind').value, $('#fRep').value, false); $('#fInfo').textContent = n + '건 바꿨습니다'; if(n) onEdit(); };
+/* 찾기·바꾸기는 작가가 빼기로 함(2026-12-02). Ctrl+F는 브라우저 찾기로 */
 
 /* ---------- 키보드 · 입력 ---------- */
 document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
-  if(mod && e.key.toLowerCase() === 'f'){ e.preventDefault(); openFind(); }
-  else if(mod && e.key.toLowerCase() === 's'){ e.preventDefault(); flush().then(() => Drive.soon(0)); }
+  if(mod && e.key.toLowerCase() === 's'){ e.preventDefault(); flush().then(() => Drive.soon(0)); }
   else if(e.key === 'Escape'){
     if(openPop) closePops();
-    else if(!$('#findbox').hidden && $('#findbox').contains(document.activeElement)){ $('#findbox').hidden = true; paper.focus(); }
     else if(app.classList.contains('drawer')) drawer(false);
     else setFocus(!prefs.focus);
   }
