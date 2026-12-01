@@ -413,7 +413,23 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .st-ta:hover{border-color:var(--line)}
 .st-ta:focus{border-color:var(--accent);background:var(--paper);outline:none}
 .st-ta::placeholder{color:var(--muted);opacity:.7}
-.st-grp{font-size:12px;font-weight:600;color:var(--accent);margin:20px 2px 6px;letter-spacing:.04em}
+.st-grp{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted);margin:22px 2px 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.st-grp b{font-size:15px;font-weight:700;color:var(--accent);letter-spacing:.04em}
+.st-mk{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-ol{color:var(--ink);font-weight:500}
+#stReset{margin-left:auto;font-size:12.5px}
+#stReset.arm,.st-hist .fdel.arm,.st-log .fdel.arm{color:var(--warn);font-weight:600}
+.st-hist li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-hb{display:inline-flex;gap:4px;flex:none}
+.st-log{margin:8px 0 2px}
+.st-log > summary{cursor:pointer;font-size:12.5px;color:var(--muted);padding:2px 0}
+.st-log ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.st-log li > details{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:6px 9px}
+.st-log li > details > summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;font-size:12.5px;list-style:none}
+.st-log li > details > summary::-webkit-details-marker{display:none}
+.st-lt{color:var(--muted);flex:none}
+.st-lx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-lfull{white-space:pre-wrap;font-size:13px;line-height:1.7;margin:8px 0 4px;max-height:40vh;overflow:auto}
 .st-ph{border:1px solid var(--line);border-radius:10px;margin:0 0 8px}
 .st-ph.cur{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .st-ph > summary{display:grid;grid-template-columns:auto auto 1fr auto;gap:2px 8px;align-items:baseline;padding:10px 12px;cursor:pointer;list-style:none}
@@ -425,8 +441,6 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .st-t{grid-column:1 / -1;font-family:var(--ui);font-size:14.5px;line-height:1.6;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-t:empty::before{content:"비어 있음";color:var(--muted)}
 .st-ph[open] .st-t{display:none}
-.pin{font-size:11.5px;padding:1px 9px;border-radius:9px;line-height:1.6}
-.pin[aria-pressed="true"],.pin[aria-pressed="true"]:hover{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .st-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:2px}
 .st-def{font-size:12px;color:var(--muted);line-height:1.55;margin:0 0 6px}
 .st-lb{font-size:11.5px;color:var(--muted);margin-top:6px}
@@ -870,7 +884,8 @@ button.danger:disabled{opacity:.4}
     <div class="sheet-body" id="stormBody">
       <details class="st-in" id="stInBox" open>
         <summary>브레인스토밍</summary>
-        <textarea id="stBrain" placeholder="떠오르는 대로 다 적으세요. 인물, 장면, 이미지, 문장, 질문, 결말에 대한 예감… 순서도 맞춤법도 상관없습니다." aria-label="브레인스토밍"></textarea>
+        <textarea id="stBrain" placeholder="새로 넣을 내용을 적으세요. 스케치, 직접 짠 개요, 장면, 인물, 문장… 순서도 맞춤법도 상관없습니다. storming을 누르면 조각함과 함께 기승전결로 정리하고, 이 칸은 비워 「넣은 내용」에 남깁니다." aria-label="브레인스토밍"></textarea>
+        <div id="stLogBox"></div>
         <div class="st-mats">
           <div class="st-mats-h"><span class="st-mats-t">자료</span><button id="stMatDev" type="button" title="한글·워드·TXT·PDF·EPUB 파일이나 그림(사진)을 붙입니다. 스토밍이 함께 읽습니다">＋ 이 기기에서</button><button id="stMatDrv" type="button" title="구글 드라이브의 글 파일이나 그림을 붙입니다">＋ 드라이브에서</button>
             <input id="stMatIn" type="file" multiple hidden accept=".hwp,.hwpx,.docx,.txt,.md,.pdf,.epub,image/*"></div>
@@ -878,12 +893,15 @@ button.danger:disabled{opacity:.4}
           <p id="stMatNote" role="status"></p>
         </div>
         <div class="st-opts">
-          <label><input id="stUseMs" type="checkbox"> 원고와 조각도 함께 읽기</label>
+          <span class="st-mk" role="group" aria-label="만들 것"><span class="st-ol">만들 것</span><label><input id="stMkOut" type="checkbox"> 개요</label><label><input id="stMkCast" type="checkbox"> 인물</label><label><input id="stMkTime" type="checkbox"> 연표</label></span>
+          <label title="조각함은 늘 함께 읽습니다. 이 문서 본문(원고든 직접 짠 개요든)도 읽게 하려면 켜세요"><input id="stReadMs" type="checkbox"> 본문도 함께 읽기</label>
           <label>목표 분량 <input id="stTarget" type="number" min="0" max="5000" step="10" inputmode="numeric" placeholder="없음"> 매</label>
           <label><input id="stEnd" type="checkbox"> +1 엔드롤까지</label>
+          <label title="본문 아래에 지금 단계와 원고 분량을 보여 주는 띠"><input id="stBand" type="checkbox"> 본문 아래 분량 표시</label>
         </div>
       </details>
-      <div class="st-go"><button id="stGo" class="primary" type="button">storming</button><button id="stStop" type="button" hidden>멈추기</button><span id="stGoNote"></span></div>
+      <div class="st-go"><button id="stGo" class="primary" type="button">storming</button><button id="stStop" type="button" hidden>멈추기</button><span id="stGoNote"></span><button id="stReset" class="ghost fdel" type="button" hidden title="넣은 내용과 정리한 개요·인물·연표를 비웁니다(지난 판에 남음)">초기화</button></div>
+      <div id="stHistBox"></div>
       <p id="stProg" role="status"></p>
       <div id="stRv" hidden></div>
       <section id="stOut" hidden></section>

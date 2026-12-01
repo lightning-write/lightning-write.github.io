@@ -884,8 +884,10 @@ function saveNote(){
 $('#fragBtn').onclick = () => { openSheet('fragDlg'); renderFrags(); if(!narrow()) $('#note').focus(); };
 $('#noteSave').onclick = saveNote;
 
-/* ================= 스토밍: 브레인스토밍 → 8페이지즈 개요 → 인물표·연표 =================
-   lt.storm = {brain, useMs, target, endroll, cur, out, hist, cast, time, sync, ctDirty, outAt, ctAt, view, at}
+/* ================= 스토밍: 넣은 내용·조각함·자료 → 기승전결(8단계) 개요 · 인물표 · 연표 =================
+   쌓아 가는 정리: storming을 누르면 브레인스토밍 칸에 새로 넣은 내용과 조각함·자료(고르면 본문도)를 지금까지 정리한 개요에 합쳐
+   다시 기승전결로 정리하고, 칸은 비워 「넣은 내용」(inputs)에 남긴다. 만들 것(make)은 개요·인물·연표에서 고른다.
+   lt.storm = {brain, readMs, make: {out, cast, time}, band, inputs: [{at, t}], target, endroll, cur, out, hist, cast, time, sync, ctDirty, outAt, ctAt, view, at}
    out  = {read, logline, kw: [], people: [{name, role, note}], phases: {reason: {t, s, b: []}, …}, pin: {칸: true}}
    cast = [{id, name, role, age, desc, want, lack, arc, rel, mine}]   time = [{id, when, what, who, ph, mine}]
    개요는 결말을 못 박는 틀이 아니라 작가가 길을 찾을 때 보는 지도다. */
@@ -904,7 +906,16 @@ const CURVE = [[0, 0], [5, .25], [9, .31], [13, .24], [17, .33], [21, .27], [25,
 const CF = [['role', '자리'], ['age', '나이·신분'], ['desc', '외모·성격'], ['want', '바라는 것'], ['lack', '결핍·비밀'], ['arc', '변화 (처음 → 끝)'], ['rel', '관계']];
 let stBusy = null, stRv = null, stCT = null, reflT = null;
 const stOpen = new Set(), stAuto = new Set();
-const stS = () => lt.storm || (lt.storm = {brain: '', useMs: true, target: 0, endroll: false, cur: null, out: null, hist: [], cast: null, time: null, sync: null, view: 'out', at: 0});
+const stS = () => { const s = lt.storm || (lt.storm = {brain: '', target: 0, endroll: false, cur: null, out: null, hist: [], cast: null, time: null, sync: null, view: 'out', at: 0}); stMig(s); return s; };
+/* 옛 스토밍 기록 맞추기: 본문 읽기는 기본 끔(옛 useMs는 원고를 원고로 읽어 개요 쓰는 경우 끌려가서 버림), 만들 것은 있던 것 기준, 분량 띠는 기본 끔, 고정 칸은 없앰 */
+function stMig(s){
+  if(!s || s.v2) return;
+  s.readMs = false; delete s.useMs;
+  s.make = {out: true, cast: !!s.cast, time: !!s.cast};
+  s.band = false; s.inputs = Array.isArray(s.inputs) ? s.inputs : [];
+  if(s.out) delete s.out.pin;
+  s.v2 = 1;
+}
 const stList = s => PH.filter(p => !p.opt || s.endroll);
 const stTotal = s => stList(s).reduce((a, p) => a + p.w, 0);
 const stAmt = (p, s) => s.target ? '약 ' + Math.max(1, Math.round(s.target * p.w / stTotal(s))) + '매' : Math.round(p.w / stTotal(s) * 100) + '%';
@@ -923,11 +934,13 @@ function stNorm(j){
 }
 const derivePeople = cast => (cast || []).filter(c => c.name).map(c => ({name: c.name, role: c.role || '', note: [c.want, c.lack].filter(Boolean).join(' / ')}));
 function stFill(s){
-  if(!s || !s.out || !Array.isArray(s.cast)) return;
+  if(!s) return;
+  stMig(s);
+  if(s.out) s.out.phases = s.out.phases || {};
+  if(!Array.isArray(s.cast)) return;
   if(!Array.isArray(s.time)) s.time = [];
   if(!s.sync) s.sync = {cast: clone(s.cast), time: clone(s.time)};
-  s.out.phases = s.out.phases || {}; s.out.pin = s.out.pin || {};
-  s.out.people = derivePeople(s.cast);
+  if(s.out) s.out.people = derivePeople(s.cast);
 }
 const keyGet = (o, k) => k.startsWith('ph:') ? (o.phases || {})[k.slice(3)] : o[k];
 function keySet(o, k, v){ if(k.startsWith('ph:')){ o.phases = o.phases || {}; if(v === undefined) delete o.phases[k.slice(3)]; else o.phases[k.slice(3)] = v; } else o[k] = v; }
@@ -945,7 +958,12 @@ function keyLabel(k, s){
   return phName(k.slice(3), s) || k;
 }
 const stKeys = s => ['read', 'logline', 'kw', 'people'].concat(stList(s).map(p => 'ph:' + p.k));
-function pushHist(s, why){ if(!s.out) return; s.hist = [{at: Date.now(), why, out: clone(s.out)}].concat(s.hist || []).slice(0, 10); }
+function pushHist(s, why, full){
+  if(!s.out && !full) return;
+  const x = {at: Date.now(), why, out: s.out ? clone(s.out) : null};
+  if(full){ x.cast = s.cast ? clone(s.cast) : null; x.time = s.time ? clone(s.time) : null; x.inputs = clone(s.inputs || []); x.brain = s.brain || ''; }   // 초기화 전: 통째로
+  s.hist = [x].concat(s.hist || []).slice(0, 10);
+}
 function msExcerpt(){
   const t = blocks().map(b => norm(textOf(b))).filter(Boolean).join('\n');
   return t.length <= 6000 ? t : t.slice(0, 2500) + '\n…(중략)…\n' + t.slice(-3000);
@@ -955,15 +973,14 @@ function outJson(s){
   stList(s).forEach(p => { if(s.out.phases[p.k]) x.phases[p.k] = s.out.phases[p.k]; });
   return JSON.stringify(x);
 }
-const pinNames = s => Object.keys((s.out && s.out.pin) || {}).filter(k => s.out.pin[k] && stKeys(s).includes(k)).map(k => k.startsWith('ph:') ? 'phases.' + k.slice(3) : k);
 const ctJson = (cast, time, withIds) => JSON.stringify({
   cast: (cast || []).map(c => { const o = {}; if(withIds){ o.id = c.id; if(c.mine) o.mine = true; } ['name'].concat(CF.map(f => f[0])).forEach(f => { if(c[f]) o[f] = c[f]; }); return o; }),
   time: (time || []).map(t => { const o = {}; if(withIds){ o.id = t.id; if(t.mine) o.mine = true; } ['when', 'what', 'who', 'ph'].forEach(f => { if(t[f]) o[f] = t[f]; }); return o; })
 });
 function outFormat(s){ return JSON.stringify({read: '…', logline: '…', kw: ['…'], people: [{name: '…', role: '…', note: '…'}], phases: Object.fromEntries(stList(s).map(p => [p.k, {t: '…', s: '…', b: ['…']}]))}); }
 function phaseLines(s){
-  const L = ['', '[8페이지즈] 이야기의 굴곡을 단계로 나눈 틀이다. 결말을 못 박는 틀이 아니라 작가가 길을 찾을 때 보는 지도다.'];
-  stList(s).forEach((p, i) => L.push((i + 1) + '. ' + p.n + ' (키 ' + p.k + ', 분량 ' + Math.round(p.w / stTotal(s) * 100) + '%): ' + p.d));
+  const L = ['', '[기승전결과 8단계] 이야기를 기·승·전·결로 나누고, 그 안을 두 단계씩 나눈 틀이다(결에 엔드롤이 붙기도 한다). 결말을 못 박는 틀이 아니라 작가가 길을 찾을 때 보는 지도다.'];
+  stList(s).forEach((p, i) => L.push(p.g + ' ' + (i + 1) + '. ' + p.n + ' (키 ' + p.k + ', 분량 ' + Math.round(p.w / stTotal(s) * 100) + '%): ' + p.d));
   L.push('높낮이: 클라이맥스의 정점은 애드혹 패러다임 정점의 두 배쯤이고, 데드 센터는 애드혹 정점만큼 깊이 떨어진다. 0 아래로 떨어지는 단계는 데드 센터뿐이다.');
   return L;
 }
@@ -1183,63 +1200,79 @@ $('#stInBox').addEventListener('dragleave', e => { if(!$('#stInBox').contains(e.
 $('#stInBox').addEventListener('drop', e => { $('#stInBox').classList.remove('drop'); const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if(fs.length){ e.preventDefault(); addMats(fs); } });
 document.addEventListener('wongo:synced', () => { if(ltId && (lt.mats || []).length) matSyncSoon(3000); });
 
-function materialLines(s, mx){
-  const L = ['', '[브레인스토밍]', s.brain.trim() || '(비어 있음)'];
+/* 스토밍에 실을 재료: 새로 넣은 내용, 조각함(늘), 자료, 본문(고를 때만 — 개요를 본문에 쓰는 경우도 있어 '원고'라고 못 박지 않음) */
+function stFragLines(){
+  const fs = (lt.frags || []).slice(-80), L = []; let total = 0;
+  for(let i = fs.length - 1; i >= 0; i--){ const t = norm(fs[i].t || ''); if(!t) continue; total += Math.min(1500, t.length); if(total > 20000) break; L.unshift('- ' + (fs[i].k && fs[i].k.length ? '(' + fs[i].k.join(', ') + ') ' : '') + clip(t, 1500)); }
+  return L.length ? ['', '[조각함] 작가가 모아 둔 소재. 이야기에 들어갈 자리를 찾아 넣는다'].concat(L) : [];
+}
+function materialLines(s, mx, newText){
+  const L = ['', '[새로 넣은 내용]', newText == null ? (s.brain.trim() || '(없음)') : (newText || '(없음 — 지금 개요와 조각함·자료를 다시 정리)')];
+  L.push(...stFragLines());
   if(mx && mx.lines.length) L.push(...mx.lines);
-  if(s.useMs){
-    const fs = pickFrags(lt);
-    if(fs.length){ L.push('', '[조각] 작가가 모아 둔 소재'); fs.forEach(f => L.push('- ' + (f.k.length ? '(' + f.k.join(', ') + ') ' : '') + clip(f.t.replace(/\s+/g, ' '), 300))); }
+  if(s.readMs){
     const ex = msExcerpt(), title = $('#title').value.trim();
-    if(ex) L.push('', '[지금까지 쓴 원고]' + (title ? ' 「' + title + '」' : ''), ex);
+    if(ex) L.push('', '[본문] 작가가 이 문서에 쓰고 있는 글이다(원고일 수도, 작가가 직접 짠 개요일 수도 있다)' + (title ? ' 「' + title + '」' : ''), ex);
   }
   return L;
 }
-function stormPrompt(s, mode, ask, mx){
+function stormPrompt(s, mode, ask, mx, newText){
   const L = [];
-  L.push(mode === 'ask' ? stWho() + '가 세운 개요를 작가의 지시대로 고쳐 줘.' : stWho() + '의 브레인스토밍을 읽고 8페이지즈 구조로 ' + stNoun() + ' 개요를 짜 줘.');
+  L.push(mode === 'ask' ? stWho() + '가 세운 개요를 작가의 지시대로 고쳐 줘.'
+    : mode === 'merge' ? '[지금까지 정리한 개요]에 [새로 넣은 내용]과 [조각함]·자료를 합쳐 ' + stNoun() + ' 개요를 기승전결(8단계)로 다시 정리해 줘.'
+    : stWho() + '가 넣은 내용과 [조각함]·자료를 읽고 ' + stNoun() + ' 개요를 기승전결(8단계)로 정리해 줘.');
   L.push(...phaseLines(s));
   L.push('', '쓰는 법');
-  L.push('- 작가가 적은 인물, 장면, 이미지, 문장, 질문을 최대한 살린다. 작가가 정하지 않은 것은 이야기에 필요한 만큼만 채우고, 작가가 쓴 것과 어긋나게 바꾸지 않는다.');
+  if(mode !== 'ask'){
+    L.push('- 작가가 적은 인물, 사건, 장면, 이미지, 문장을 빠짐없이 살려 이야기 속 제자리 단계에 넣는다. 작가가 쓴 것과 어긋나게 바꾸지 않는다.');
+    L.push('- 작가가 넣지 않은 사건을 지어내지 않는다. 아직 내용이 없는 단계는 t를 "(아직 없음)"으로 적고 s와 b는 비운다. 앞뒤를 잇는 데 꼭 필요한 연결만 짧게 메운다.');
+    if(mode === 'merge'){
+      L.push('- [지금까지 정리한 개요]는 작가가 앞서 넣은 내용을 정리하고 작가가 직접 고친 것이다. 그 내용을 빼거나 뜻을 바꾸지 말고, [새로 넣은 내용]을 이야기 속 제자리에 합친다. 새 내용이 지금 개요와 어긋나면 새 내용을 따른다.');
+      L.push('- 새 내용이 이야기의 다른 부분(예: 2부)이면 그 부분의 단계를 채우고, 합치면서 단계 사이로 옮겨야 할 사건은 옮긴다. 앞서 "(아직 없음)"이던 단계도 새 내용이 있으면 채운다.');
+    }
+  }
   L.push('- read: 이 이야기의 뼈대를 한두 문장으로. "무엇이 결핍된 인물이 어떤 장애물을 만나 무엇을 얻거나 잃는 이야기" 같은 꼴');
   L.push('- logline: 한 문장 로그라인');
-  L.push('- kw: 브레인스토밍의 핵심어 5~10개');
+  L.push('- kw: 핵심어 5~10개');
   L.push('- people: 주요 인물 2~6명. name, role(이야기 속 자리), note(바라는 것, 결핍, 비밀 따위를 한두 구절로)');
   L.push('- phases: 단계마다 t(한 줄 요약), s(줄거리 2~4문장), b(그 단계에 꼭 들어갈 장면이나 요소 2~4개)');
   L.push('- 문장은 담백한 한국어로 쓴다. 교훈이나 평가를 덧붙이지 않는다.');
   if(s.target) L.push('- 목표 분량은 원고지 ' + s.target + '매다. 단계마다 분량에 맞는 만큼의 사건을 잡는다.');
-  if(mode === 'again') L.push('- [지금 개요]에서 [고정] 칸은 작가가 정하거나 고친 것이다. 그대로 두고, 나머지 칸을 그것과 앞뒤가 맞게 새로 짠다. 고정 칸도 답에 그대로 적는다.');
-  if(mode === 'ask') L.push('- [지금 개요]를 [작가의 지시]대로 고친다. 지시와 상관없는 칸은 글자 하나 바꾸지 말고 그대로 적는다. [고정] 칸은 지시가 그 칸을 콕 집어 말할 때만 바꾼다. 한 칸을 고쳐서 다른 칸과 어긋나면 그 칸도 맞춰 고친다.');
-  if(s.cast && mode !== 'new') L.push('- [인물표]와 [연표]는 작가가 정리한 것이다. 개요가 이것과 어긋나지 않게 한다.');
+  if(mode === 'ask') L.push('- [지금 개요]를 [작가의 지시]대로 고친다. 지시와 상관없는 칸은 글자 하나 바꾸지 말고 그대로 적는다. 한 칸을 고쳐서 다른 칸과 어긋나면 그 칸도 맞춰 고친다.');
+  if(s.cast && mode !== 'new') L.push('- [인물표]와 [연표]는 작가가 정리한 것이다. 개요가 이것과 어긋나지 않게 한다(새로 넣은 내용과 어긋나면 새 내용을 따른다).');
   L.push('', '답은 JSON 하나만 쓴다. 형식:', outFormat(s));
   if(mode !== 'new' && s.out){
-    L.push('', '[지금 개요]', outJson(s), '[고정] ' + (pinNames(s).join(', ') || '없음'));
+    L.push('', mode === 'merge' ? '[지금까지 정리한 개요]' : '[지금 개요]', outJson(s));
     if(s.cast){ const ct = JSON.parse(ctJson(s.cast, s.time, false)); L.push('', '[인물표]', JSON.stringify(ct.cast), '', '[연표]', JSON.stringify(ct.time)); }
   }
   if(mode === 'ask') L.push('', '[작가의 지시]', ask);
-  L.push(...materialLines(s, mx));
+  else L.push(...materialLines(s, mx, newText));
   return L.join('\n');
 }
-function donePrompt(s, mx){
-  const L = [stNoun() + ' 개요를 바탕으로 인물표와 연표를 정리해 줘.', ''];
-  L.push('- cast(인물표): 개요와 브레인스토밍에 나오는 주요 인물과 꼭 필요한 주변 인물. 항목은 name, role(이야기 속 자리), age(나이·신분), desc(외모와 성격 한두 문장), want(바라는 것), lack(결핍이나 비밀), arc(이야기 처음과 끝의 변화를 "처음 → 끝" 꼴로), rel(다른 인물과의 관계).');
-  L.push('- time(연표): 이야기 속 사건을 실제로 일어난 시간 순서대로 적는다(서술 순서가 아님). 이야기가 시작되기 전의 일도 필요한 만큼 넣는다. 항목은 when(때: 정해져 있으면 구체적으로, 아니면 "이야기 3년 전", "첫날 밤"처럼), what(일어난 일 한 문장), who(관련 인물 이름, 쉼표로), ph(이야기 전 일이면 "pre", 아니면 그 일이 나오는 단계 키).');
-  L.push('- 개요, 브레인스토밍, 원고에 있는 것을 바탕으로 하고, 없는 사실은 이야기에 꼭 필요한 만큼만 채운다.');
-  if(s.cast) L.push('- [지금 인물표]·[지금 연표]를 바탕으로 [개요]에 맞게 고친다. "mine": true 인 항목은 작가가 고친 것이니 그대로 적는다. 있던 항목은 id를 그대로 적고, 새 항목은 id를 비운다.');
-  L.push('', '답은 JSON 하나만 쓴다. 형식:', JSON.stringify({cast: [{id: '', name: '…', role: '…', age: '…', desc: '…', want: '…', lack: '…', arc: '… → …', rel: '…'}], time: [{id: '', when: '…', what: '…', who: '…', ph: 'pre'}]}));
+function donePrompt(s, mx, newText, want){
+  const both = want.cast && want.time, what = both ? '인물표와 연표' : want.cast ? '인물표' : '연표';
+  const L = [(s.out ? stNoun() + ' 개요와 넣은 내용을 바탕으로 ' : stWho() + '가 넣은 내용과 조각함·자료를 바탕으로 ') + what + '를 정리해 줘.', ''];
+  if(want.cast) L.push('- cast(인물표): 나오는 주요 인물과 꼭 필요한 주변 인물. 항목은 name, role(이야기 속 자리), age(나이·신분), desc(외모와 성격 한두 문장), want(바라는 것), lack(결핍이나 비밀), arc(이야기 처음과 끝의 변화를 "처음 → 끝" 꼴로), rel(다른 인물과의 관계).');
+  if(want.time) L.push('- time(연표): 이야기 속 사건을 실제로 일어난 시간 순서대로 적는다(서술 순서가 아님). 이야기가 시작되기 전의 일도 필요한 만큼 넣는다. 항목은 when(때: 정해져 있으면 구체적으로, 아니면 "이야기 3년 전", "첫날 밤"처럼), what(일어난 일 한 문장), who(관련 인물 이름, 쉼표로), ph(이야기 전 일이면 "pre", 아니면 그 일이 놓이는 단계 키).');
+  L.push('- 작가가 넣은 것을 바탕으로 하고, 없는 사실은 지어내지 않는다. 모르는 칸은 비운다.');
+  if(s.cast) L.push('- [지금 인물표]·[지금 연표]에 새 내용을 합쳐 고친다. "mine": true 인 항목은 작가가 고친 것이니 그대로 적는다. 있던 항목은 id를 그대로 적고, 새 항목은 id를 비운다.');
+  const fmt = {};
+  if(want.cast) fmt.cast = [{id: '', name: '…', role: '…', age: '…', desc: '…', want: '…', lack: '…', arc: '… → …', rel: '…'}];
+  if(want.time) fmt.time = [{id: '', when: '…', what: '…', who: '…', ph: 'pre'}];
+  L.push('', '답은 JSON 하나만 쓴다. 형식:', JSON.stringify(fmt));
   L.push(...phaseLines(s));
-  L.push('', '[개요]', outJson(s));
-  if(s.cast){ const ct = JSON.parse(ctJson(s.cast, s.time, true)); L.push('', '[지금 인물표]', JSON.stringify(ct.cast), '', '[지금 연표]', JSON.stringify(ct.time)); }
-  L.push(...materialLines(s, mx));
+  if(s.out) L.push('', '[개요]', outJson(s));
+  if(s.cast){ const ct = JSON.parse(ctJson(s.cast, s.time, true)); if(want.cast) L.push('', '[지금 인물표]', JSON.stringify(ct.cast)); if(want.time) L.push('', '[지금 연표]', JSON.stringify(ct.time)); }
+  L.push(...materialLines(s, mx, newText));
   return L.join('\n');
 }
 function reflectPrompt(s, before, after){
   const L = ['작가가 ' + stNoun() + '의 인물표와 연표를 고쳤다. 고친 내용이 개요에 들어가도록 개요를 고쳐 줘.', ''];
   L.push('- [고치기 전]과 [고친 뒤]를 견주어 바뀐 것만 반영한다. 바뀐 것과 상관없는 칸은 글자 하나 바꾸지 말고 그대로 적는다.');
-  L.push('- [고정] 칸은 작가가 정한 것이다. 이름이나 사실이 어긋나는 부분만 맞추고 나머지는 그대로 둔다.');
   L.push('- people은 [고친 뒤]의 인물표를 따른다.');
   L.push('', '답은 개요 JSON 하나만 쓴다. 형식:', outFormat(s));
   L.push(...phaseLines(s));
-  L.push('', '[지금 개요]', outJson(s), '[고정] ' + (pinNames(s).join(', ') || '없음'));
+  L.push('', '[지금 개요]', outJson(s));
   L.push('', '[고치기 전]', ctJson(before.cast, before.time, false));
   L.push('', '[고친 뒤]', ctJson(after.cast, after.time, false));
   return L.join('\n');
@@ -1258,49 +1291,81 @@ async function sampleOutline(prompt, total, label, ctl, parts){
   }});
 }
 function stErr(e){ if(e && (e.code === 'no_key' || e.code === 'no_model')){ openAi('스토밍을 하려면 먼저 Gemini API 키가 필요합니다. 무료로 받을 수 있습니다.'); return AI.errorText(e); } return AI.errorText(e); }
+const stMake = s => s.make || {out: true, cast: false, time: false};
 async function runStorm(mode, ask){
   if(!W.cur() || stBusy) return;
   const s = stS();
-  if(!s.out) mode = 'new';
-  if(mode === 'new' && !s.brain.trim() && !(s.useMs && norm(plain())) && !matsLive().some(m => !m.off)){ setProg('브레인스토밍 칸에 떠오르는 것을 먼저 적거나 자료를 붙여 주세요.'); $('#stBrain').focus(); return; }
-  if(mode === 'ask' && !ask) return;
+  if(mode === 'ask'){ if(!ask || !s.out) return; }
+  const make = stMake(s), newText = mode === 'ask' ? '' : s.brain.trim();
+  if(mode !== 'ask'){
+    if(!make.out && !make.cast && !make.time){ setProg('만들 것(개요·인물·연표)을 하나 이상 고르세요.'); return; }
+    const has = newText || (lt.frags || []).some(f => norm(f.t || '')) || matsLive().some(m => !m.off) || (s.readMs && norm(plain())) || s.out || s.cast;
+    if(!has){ setProg('브레인스토밍 칸에 정리할 내용을 넣어 주세요.'); $('#stBrain').focus(); return; }
+  }
   if(!AI.hasKey()){ openAi('스토밍을 하려면 먼저 Gemini API 키가 필요합니다. 무료로 받을 수 있습니다.'); return; }
   stRv = null; renderStorm();
   const ctl = new AbortController(), ms = W.cur().id, total = stList(s).length;
   stBusy = {ctl, mode}; renderStormBusy();
-  setProg(mode === 'ask' ? '지시를 읽는 중…' : '브레인스토밍을 읽는 중…');
+  setProg(mode === 'ask' ? '지시를 읽는 중…' : '넣은 내용과 조각함을 읽는 중…');
+  let absorbed = false;
+  const absorb = () => {   // 새로 넣은 내용은 정리에 들어갔으니 칸을 비우고 「넣은 내용」에 남긴다
+    if(absorbed || !newText) return; absorbed = true;
+    s.inputs = [{at: Date.now(), t: newText}].concat(s.inputs || []).slice(0, 40);
+    if(norm(s.brain) === norm(newText)) s.brain = ''; else s.brain = s.brain.replace(newText, '').trim();
+    if(document.activeElement !== $('#stBrain')) $('#stBrain').value = s.brain;
+  };
+  const done = [];
   try{
-    const mx = await matsFor();
+    const mx = mode === 'ask' ? {lines: [], parts: [], miss: [], n: 0} : await matsFor();
     if(mx.miss.length) toast('이 기기에 아직 없는 자료는 빼고 읽습니다: ' + mx.miss.map(n => '「' + n + '」').join(', '), 6000);
-    if(mx.n && mode !== 'ask') setProg('브레인스토밍과 자료 ' + mx.n + '개를 읽는 중…');
+    if(mx.n) setProg('넣은 내용·조각함과 자료 ' + mx.n + '개를 읽는 중…');
     if(ctl.signal.aborted) throw {code: 'cancelled'};
-    const j = await sampleOutline(stormPrompt(s, mode, ask, mx), total, mode === 'ask' ? '고치는 중…' : '개요를 짜는 중…', ctl, mx.parts);
-    if(!W.cur() || W.cur().id !== ms) return;
-    const next = stNorm(j);
-    if(Object.keys(next.phases).length < Math.min(6, total)) throw {code: 'invalid_json'};
-    if(s.cast) next.people = derivePeople(s.cast);
-    if(mode === 'ask'){
-      const changed = stKeys(s).filter(k => keyText(s.out, k) !== keyText(next, k));
-      if(!changed.length){ setProg('바꿀 칸이 없다는 답입니다. 지시를 조금 더 구체적으로 적어 보세요.'); return; }
-      stRv = {ms, ask, next, changed, dec: Object.fromEntries(changed.map(k => [k, !(s.out.pin || {})[k]]))};
-      const pinned = changed.filter(k => (s.out.pin || {})[k]).length;
-      setProg('바뀐 칸 ' + changed.length + '개입니다.' + (pinned ? ' 고정한 칸 ' + pinned + '개는 「버리기」로 두었습니다.' : '') + ' 받을 것만 남기고 「고른 것 반영」을 누르세요.');
-    } else if(mode === 'again'){
-      pushHist(s, '다시 스토밍 전');
-      const keep = s.out; next.pin = Object.assign({}, keep.pin);
-      for(const k of stKeys(s)) if(next.pin[k] && keyGet(keep, k) !== undefined) keySet(next, k, clone(keyGet(keep, k)));
-      s.out = next; s.outAt = s.at = Date.now(); stAuto.clear(); saveLt();
-      setProg('고정한 칸은 그대로 두고 나머지를 새로 짰습니다. 앞 판은 「지난 판」에 있습니다.');
-    } else {
-      s.out = next; s.outAt = s.at = Date.now(); stAuto.clear(); saveLt();
-      setProg('개요를 만들었습니다. 고칠 칸은 눌러서 바로 고치면 됩니다. 다 됐으면 맨 아래 「개요 완료」를 누르세요.');
-      $('#stInBox').open = false;
+    if(mode === 'ask' || make.out){
+      const m = mode === 'ask' ? 'ask' : s.out ? 'merge' : 'new';
+      const j = await sampleOutline(stormPrompt(s, m, ask, mx, newText), total, mode === 'ask' ? '고치는 중…' : '기승전결로 정리하는 중…', ctl, mx.parts);
+      if(!W.cur() || W.cur().id !== ms) return;
+      const next = stNorm(j);
+      if(Object.keys(next.phases).length < Math.min(6, total)) throw {code: 'invalid_json'};
+      if(s.cast) next.people = derivePeople(s.cast);
+      if(mode === 'ask'){
+        const changed = stKeys(s).filter(k => keyText(s.out, k) !== keyText(next, k));
+        if(!changed.length){ setProg('바꿀 칸이 없다는 답입니다. 지시를 조금 더 구체적으로 적어 보세요.'); return; }
+        stRv = {ms, ask, next, changed, dec: Object.fromEntries(changed.map(k => [k, true]))};
+        setProg('바뀐 칸 ' + changed.length + '개입니다. 받을 것만 남기고 「고른 것 반영」을 누르세요.');
+        s.view = 'out'; renderStorm(); return;
+      }
+      if(s.out) pushHist(s, newText ? '새 내용 합치기 전' : '다시 정리 전');
+      s.out = next; s.outAt = s.at = Date.now(); stAuto.clear();
+      absorb(); saveLt(); done.push('개요');
     }
-    s.view = 'out';
-    renderStorm();
+    if(make.cast || make.time){
+      setProg(done.length ? '개요를 정리했습니다. 이어서 ' + (make.cast && make.time ? '인물과 연표' : make.cast ? '인물' : '연표') + '를 정리하는 중…' : (make.cast && make.time ? '인물과 연표' : make.cast ? '인물' : '연표') + '를 정리하는 중…');
+      const j = await AI.generateJson(donePrompt(s, mx, newText, make), {signal: ctl.signal, tier: stTier(), parts: mx.parts, onText: ({text}) => {
+        const c = (text.match(/"name"\s*:/g) || []).length, t = (text.match(/"what"\s*:/g) || []).length;
+        if(c || t) setProg('정리하는 중…' + (make.cast ? ' 인물 ' + c + '명' : '') + (make.time ? ' · 연표 ' + t + '줄' : ''));
+      }});
+      if(!W.cur() || W.cur().id !== ms) return;
+      const keys = new Set(['pre'].concat(stList(s).map(p => p.k)));
+      const cast = toArr(j && j.cast).map(c => Object.assign({id: toStr(c && c.id), name: toStr(c && c.name)}, Object.fromEntries(CF.map(([f]) => [f, toStr(c && c[f])])))).filter(c => c.name);
+      const time = toArr(j && j.time).map(t => ({id: toStr(t && t.id), when: toStr(t && t.when), what: toStr(t && t.what), who: toStr(t && t.who), ph: keys.has(toStr(t && t.ph)) ? toStr(t.ph) : ''})).filter(t => t.what);
+      if((make.cast && !cast.length) && (make.time && !time.length) || (make.cast && !make.time && !cast.length) || (!make.cast && make.time && !time.length)) throw {code: 'invalid_json'};
+      if(make.cast){ s.cast = ctMerge(s.cast, cast, ['name'].concat(CF.map(f => f[0]))); done.push('인물 ' + s.cast.length + '명'); }
+      else if(!s.cast) s.cast = [];
+      if(make.time){ s.time = ctMerge(s.time, time, ['when', 'what', 'who', 'ph']); done.push('연표 ' + s.time.length + '줄'); }
+      else if(!s.time) s.time = [];
+      if(s.out) s.out.people = derivePeople(s.cast);
+      s.sync = {cast: clone(s.cast), time: clone(s.time)}; s.ctDirty = false; s.ctAt = s.at = Date.now(); stCT = null;
+      absorb(); saveLt();
+    }
+    s.view = make.out || !s.cast ? 'out' : make.cast ? 'cast' : 'time';
+    $('#stInBox').open = false;
+    renderStorm(); $('#stormBody').scrollTop = 0;
+    setProg('정리했습니다: ' + done.join(' · ') + '.' + (newText ? ' 넣은 내용은 「넣은 내용」에 남겼습니다. 다음 내용을 넣고 다시 누르면 합쳐서 정리합니다.' : ''));
   }catch(e){
-    if(e && e.code === 'cancelled') setProg('멈췄습니다. 개요는 그대로입니다.');
-    else setProg(e && e.code === 'invalid_json' ? '답을 개요로 읽지 못했습니다. 다시 눌러 주세요.' : stErr(e));
+    if(absorbed){ saveLt(); renderStorm(); }
+    const pre = done.length ? '정리한 것(' + done.join(' · ') + ')은 남았지만, ' : '';
+    if(e && e.code === 'cancelled') setProg(pre + '멈췄습니다.' + (done.length ? '' : ' 개요는 그대로입니다.'));
+    else setProg(pre + (e && e.code === 'invalid_json' ? '답을 읽지 못했습니다. 다시 눌러 주세요.' : stErr(e)));
   }finally{ stBusy = null; renderStormBusy(); }
 }
 function ctMerge(oldL, newL, fields){
@@ -1317,39 +1382,7 @@ function ctMerge(oldL, newL, fields){
   (oldL || []).forEach((o, i) => { if(o.mine && !used.has(o.id)) out.splice(Math.min(i, out.length), 0, o); });
   return out;
 }
-async function runDone(){
-  if(!W.cur() || stBusy) return;
-  const s = stS(); if(!s.out) return;
-  if(!AI.hasKey()){ openAi('먼저 Gemini API 키가 필요합니다.'); return; }
-  if(s.ctDirty) await runReflect();
-  if(stBusy) return;
-  const ctl = new AbortController(), ms = W.cur().id, first = !s.cast;
-  stBusy = {ctl, mode: 'done'}; renderStormBusy();
-  setProg(first ? '개요를 읽고 인물과 연표를 정리하는 중…' : '바뀐 개요에 인물과 연표를 맞추는 중…');
-  try{
-    const mx = await matsFor();
-    if(ctl.signal.aborted) throw {code: 'cancelled'};
-    const j = await AI.generateJson(donePrompt(s, mx), {signal: ctl.signal, tier: stTier(), parts: mx.parts, onText: ({text}) => {
-      const c = (text.match(/"name"\s*:/g) || []).length, t = (text.match(/"what"\s*:/g) || []).length;
-      if(c || t) setProg('정리하는 중… 인물 ' + c + '명 · 연표 ' + t + '줄');
-    }});
-    if(!W.cur() || W.cur().id !== ms) return;
-    const keys = new Set(['pre'].concat(stList(s).map(p => p.k)));
-    const cast = toArr(j && j.cast).map(c => Object.assign({id: toStr(c && c.id), name: toStr(c && c.name)}, Object.fromEntries(CF.map(([f]) => [f, toStr(c && c[f])])))).filter(c => c.name);
-    const time = toArr(j && j.time).map(t => ({id: toStr(t && t.id), when: toStr(t && t.when), what: toStr(t && t.what), who: toStr(t && t.who), ph: keys.has(toStr(t && t.ph)) ? toStr(t.ph) : ''})).filter(t => t.what);
-    if(!cast.length && !time.length) throw {code: 'invalid_json'};
-    s.cast = ctMerge(s.cast, cast, ['name'].concat(CF.map(f => f[0])));
-    s.time = ctMerge(s.time, time, ['when', 'what', 'who', 'ph']);
-    s.out.people = derivePeople(s.cast);
-    s.sync = {cast: clone(s.cast), time: clone(s.time)}; s.ctDirty = false; s.ctAt = s.at = Date.now();
-    s.view = 'cast'; stCT = null; saveLt(); renderStorm(); $('#stormBody').scrollTop = 0;
-    setProg('인물 ' + s.cast.length + '명과 연표 ' + s.time.length + '줄을 정리했습니다. 인물이나 연표를 고치고 칸에서 나오면 개요에 저절로 반영됩니다.');
-  }catch(e){
-    if(e && e.code === 'cancelled') setProg('멈췄습니다.');
-    else setProg(e && e.code === 'invalid_json' ? '답을 인물표·연표로 읽지 못했습니다. 다시 눌러 주세요.' : stErr(e));
-  }finally{ stBusy = null; renderStormBusy(); }
-}
-function ctDirty(){ const s = stS(); s.ctDirty = true; s.at = Date.now(); markLt(); if(!stBusy || stBusy.mode !== 'reflect') setCT('인물·연표가 바뀌었습니다. 칸에서 나오면 개요에 반영합니다.'); }
+function ctDirty(){ const s = stS(); s.ctDirty = true; s.at = Date.now(); markLt(); if(s.out && (!stBusy || stBusy.mode !== 'reflect')) setCT('인물·연표가 바뀌었습니다. 칸에서 나오면 개요에 반영합니다.'); }
 function reflectSoon(ms){ clearTimeout(reflT); reflT = setTimeout(runReflect, ms == null ? 1500 : ms); }
 async function runReflect(){
   clearTimeout(reflT);
@@ -1391,10 +1424,9 @@ async function runReflect(){
 function renderStormBusy(){
   const busy = !!stBusy;
   $('#stGo').disabled = busy; $('#stStop').hidden = !busy;
-  ['#stAskBtn', '#stDone'].forEach(id => { const b = $(id); if(b) b.disabled = busy; });
+  ['#stAskBtn', '#stReset'].forEach(id => { const b = $(id); if(b) b.disabled = busy; });
 }
 const taH = (k, v, ph, label, cls, attr) => '<textarea class="st-ta' + (cls ? ' ' + cls : '') + '" rows="1" ' + (attr || 'data-key') + '="' + k + '" aria-label="' + esc(label) + '" placeholder="' + esc(ph || '') + '">' + esc(v || '') + '</textarea>';
-const pinH = (k, s) => { const on = !!(s.out.pin || {})[k]; return '<button type="button" class="pin" data-pin="' + k + '" aria-pressed="' + on + '" title="고정한 칸은 다시 스토밍해도 바뀌지 않습니다">' + (on ? '고정됨' : '고정') + '</button>'; };
 const newH = k => stAuto.has(k) ? '<span class="st-new">방금 반영</span>' : '';
 function mapH(s){
   const list = stList(s), tot = stTotal(s), sx = 600 / tot, Y = y => (60 - y * 46).toFixed(1);
@@ -1409,33 +1441,44 @@ function mapH(s){
 function outViewH(s){
   const o = s.out, list = stList(s);
   let h = mapH(s);
-  h += '<div class="st-card"><h3><span class="sp">이야기의 뼈대' + newH('read') + '</span>' + pinH('read', s) + '</h3>' + taH('read', o.read, '어떤 결핍을 가진 인물이 어떤 장애물을 만나…', '이야기의 뼈대') + '</div>';
-  h += '<div class="st-card"><h3><span class="sp">로그라인' + newH('logline') + '</span>' + pinH('logline', s) + '</h3>' + taH('logline', o.logline, '한 문장 로그라인', '로그라인') + '</div>';
-  if(s.cast) h += '<div class="st-card"><h3><span class="sp">인물</span><button type="button" data-view="cast">인물표 열기</button></h3><p class="st-people">' + esc((o.people || []).map(p => p.name + (p.role ? ' · ' + p.role : '')).join('   ')) + '</p></div>';
-  else h += '<div class="st-card"><h3><span class="sp">인물 · 한 줄에 한 사람 (이름 | 자리 | 메모)</span>' + pinH('people', s) + '</h3>' + taH('people', peopleText(o.people), '이름 | 자리 | 바라는 것·결핍', '인물', 'ui') + '</div>';
-  h += '<div class="st-card"><h3><span class="sp">핵심어 · 쉼표로 나눔' + newH('kw') + '</span>' + pinH('kw', s) + '</h3>' + taH('kw', (o.kw || []).join(', '), '핵심어', '핵심어', 'ui') + '</div>';
+  h += '<div class="st-card"><h3><span class="sp">이야기의 뼈대' + newH('read') + '</span></h3>' + taH('read', o.read, '어떤 결핍을 가진 인물이 어떤 장애물을 만나…', '이야기의 뼈대') + '</div>';
+  h += '<div class="st-card"><h3><span class="sp">로그라인' + newH('logline') + '</span></h3>' + taH('logline', o.logline, '한 문장 로그라인', '로그라인') + '</div>';
+  if(s.cast && s.cast.length) h += '<div class="st-card"><h3><span class="sp">인물</span><button type="button" data-view="cast">인물표 열기</button></h3><p class="st-people">' + esc((o.people || []).map(p => p.name + (p.role ? ' · ' + p.role : '')).join('   ')) + '</p></div>';
+  else h += '<div class="st-card"><h3><span class="sp">인물 · 한 줄에 한 사람 (이름 | 자리 | 메모)</span></h3>' + taH('people', peopleText(o.people), '이름 | 자리 | 바라는 것·결핍', '인물', 'ui') + '</div>';
+  h += '<div class="st-card"><h3><span class="sp">핵심어 · 쉼표로 나눔' + newH('kw') + '</span></h3>' + taH('kw', (o.kw || []).join(', '), '핵심어', '핵심어', 'ui') + '</div>';
   let g = '';
   list.forEach((p, i) => {
-    if(p.g !== g){ g = p.g; h += '<div class="st-grp">' + g + '</div>'; }
+    if(p.g !== g){ g = p.g; h += '<div class="st-grp"><b>' + g + '</b><span>' + list.filter(x => x.g === g).map(x => esc(x.n)).join(' · ') + '</span></div>'; }
     const ph = o.phases[p.k] || {t: '', s: '', b: []}, cur = s.cur === p.k;
     h += '<details class="st-ph' + (cur ? ' cur' : '') + '" data-ph="' + p.k + '"' + (stOpen.has(p.k) ? ' open' : '') + '>'
-      + '<summary><span class="st-n">' + (i + 1) + '</span><span class="st-nm">' + esc(p.n) + (cur ? '<span class="st-here">지금 여기</span>' : '') + newH('ph:' + p.k) + '</span><span class="st-w">' + stAmt(p, s) + '</span>' + pinH('ph:' + p.k, s) + '<span class="st-t">' + esc(ph.t) + '</span></summary>'
+      + '<summary><span class="st-n">' + (i + 1) + '</span><span class="st-nm">' + esc(p.n) + (cur ? '<span class="st-here">지금 여기</span>' : '') + newH('ph:' + p.k) + '</span><span class="st-w">' + stAmt(p, s) + '</span><span class="st-t">' + esc(ph.t) + '</span></summary>'
       + '<div class="st-body"><p class="st-def">' + esc(p.d) + '</p>'
       + '<div class="st-lb">한 줄</div>' + taH('ph:' + p.k + ':t', ph.t, '이 단계를 한 줄로', p.n + ' 한 줄')
       + '<div class="st-lb">줄거리</div>' + taH('ph:' + p.k + ':s', ph.s, '이 단계에서 일어나는 일', p.n + ' 줄거리')
       + '<div class="st-lb">꼭 들어갈 장면 · 한 줄에 하나</div>' + taH('ph:' + p.k + ':b', (ph.b || []).join('\n'), '장면이나 요소', p.n + ' 꼭 들어갈 장면', 'ui')
       + '<div class="st-acts"><button type="button" data-cur="' + p.k + '" aria-pressed="' + cur + '">' + (cur ? '지금 여기 풀기' : '지금 여기') + '</button></div></div></details>';
   });
-  const stale = s.cast && (s.outAt || 0) > (s.ctAt || 0);
-  h += '<div class="st-done"><button type="button" id="stDone" class="primary"' + (stBusy ? ' disabled' : '') + '>' + (s.cast ? '인물·연표 다시 맞추기' : '개요 완료 · 인물과 연표 정리') + '</button><span class="hint">'
-    + (!s.cast ? '개요를 읽고 인물표와 연표를 만듭니다' : stale ? '개요가 바뀌었습니다. 누르면 인물·연표를 개요에 맞춥니다. 내가 고친 항목은 그대로 둡니다' : '개요와 인물·연표가 맞춰져 있습니다') + '</span></div>';
   h += '<div class="st-ask"><input id="stAsk" type="text" placeholder="말로 고치기: 예) 데드 센터에서 주인공이 무엇을 잃는지 더 분명하게" aria-label="말로 고치기" autocomplete="off"><button id="stAskBtn" type="button"' + (stBusy ? ' disabled' : '') + '>고치기</button></div>';
-  const hist = s.hist || [];
-  h += '<details class="st-hist"><summary>지난 판' + (hist.length ? ' ' + hist.length : '') + '</summary>' + (hist.length ? '<ul>' + hist.map((x, i) => '<li><span>' + esc(fmtWhen(x.at)) + ' · ' + esc(x.why || '') + '</span><button type="button" data-restore="' + i + '">이 판으로</button></li>').join('') + '</ul>' : '<p class="hint">스토밍하거나 고칠 때마다 앞 판을 열 개까지 남겨 둡니다.</p>') + '</details>';
+  h += histH(s);
   return h;
 }
+/* 지난 판: 정리하거나 고칠 때마다 앞 판을 열 개까지. 하나씩 지우거나 모두 지울 수 있다 */
+function histH(s){
+  const hist = s.hist || [];
+  return '<details class="st-hist"' + (stOpen.has('hist') ? ' open' : '') + '><summary>지난 판' + (hist.length ? ' ' + hist.length : '') + '</summary>' + (hist.length
+    ? '<ul>' + hist.map((x, i) => '<li><span>' + esc(fmtWhen(x.at)) + ' · ' + esc(x.why || '') + '</span><span class="st-hb"><button type="button" data-restore="' + i + '">이 판으로</button><button type="button" class="ghost fdel" data-hdel="' + i + '">지우기</button></span></li>').join('') + '</ul>'
+      + '<div class="st-acts"><button type="button" class="ghost fdel" id="stHistClear">지난 판 모두 지우기</button></div>'
+    : '<p class="hint">정리하거나 고칠 때마다 앞 판을 열 개까지 남겨 둡니다.</p>') + '</details>';
+}
+/* 넣은 내용: storming에 들어간 브레인스토밍. 펼쳐 보고, 칸에 다시 넣거나 지운다 */
+function inputsH(s){
+  const xs = s.inputs || [];
+  if(!xs.length) return '';
+  return '<details class="st-log"' + (stOpen.has('log') ? ' open' : '') + '><summary>넣은 내용 ' + xs.length + '</summary><ul>' + xs.map((x, i) => '<li><details><summary><span class="st-lt">' + esc(fmtWhen(x.at)) + '</span><span class="st-lx">' + esc(clip(norm(x.t), 60)) + '</span></summary><div class="st-lfull">' + esc(x.t) + '</div>'
+    + '<div class="st-acts"><button type="button" data-iback="' + i + '">칸에 다시 넣기</button><button type="button" class="ghost fdel" data-idel="' + i + '">지우기</button></div></details></li>').join('') + '</ul></details>';
+}
 function castViewH(s){
-  let h = '<p class="hint st-vhint">고치고 칸에서 나오면 개요에 저절로 반영됩니다. 내가 고친 인물은 「인물·연표 다시 맞추기」를 해도 그대로 둡니다.</p>';
+  let h = '<p class="hint st-vhint">' + (s.out ? '고치고 칸에서 나오면 개요에 저절로 반영됩니다. ' : '') + '내가 고친 인물은 다시 정리해도 그대로 둡니다.</p>';
   for(const c of s.cast){
     h += '<details class="st-ph st-c" data-cast="' + c.id + '"' + (stOpen.has('c:' + c.id) ? ' open' : '') + '><summary><span class="st-nm" data-cname="' + c.id + '">' + esc(c.name || '이름 없음') + '</span><span class="st-w" data-crole="' + c.id + '">' + esc(c.role) + '</span>' + (c.mine ? '<span class="st-mine">내가 고침</span>' : '<span></span>') + '<span class="st-t">' + esc(c.desc || c.want) + '</span></summary><div class="st-body">'
       + '<div class="st-lb">이름</div>' + taH(c.id + ':name', c.name, '이름', '이름', '', 'data-ck')
@@ -1447,7 +1490,7 @@ function castViewH(s){
 }
 function timeViewH(s){
   const opts = [['', '단계 없음'], ['pre', '이야기 전']].concat(stList(s).map((p, i) => [p.k, (i + 1) + '. ' + p.n]));
-  let h = '<p class="hint st-vhint">이야기 속에서 실제로 일어난 차례입니다. 고치고 칸에서 나오면 개요에 저절로 반영됩니다.</p><div class="tl-list">';
+  let h = '<p class="hint st-vhint">이야기 속에서 실제로 일어난 차례입니다.' + (s.out ? ' 고치고 칸에서 나오면 개요에 저절로 반영됩니다.' : '') + '</p><div class="tl-list">';
   for(const t of s.time){
     h += '<div class="tl' + (t.ph === s.cur && t.ph ? ' cur' : '') + '" data-tl="' + t.id + '"><input class="tl-when" type="text" data-tk="' + t.id + ':when" value="' + esc(t.when) + '" placeholder="때" aria-label="때" autocomplete="off">'
       + taH(t.id + ':what', t.what, '일어난 일', '일어난 일', '', 'data-tk')
@@ -1461,24 +1504,30 @@ function timeViewH(s){
 }
 function renderStorm(){
   if(!W.cur()) return;
-  const s = stS();
+  const s = stS(), mk = stMake(s);
   if(document.activeElement !== $('#stBrain')) $('#stBrain').value = s.brain || '';
-  $('#stUseMs').checked = s.useMs !== false;
+  $('#stReadMs').checked = !!s.readMs;
+  $('#stMkOut').checked = !!mk.out; $('#stMkCast').checked = !!mk.cast; $('#stMkTime').checked = !!mk.time;
+  $('#stBand').checked = !!s.band;
   if(document.activeElement !== $('#stTarget')) $('#stTarget').value = s.target || '';
   $('#stEnd').checked = !!s.endroll;
-  $('#stGo').textContent = s.out ? '다시 storming' : 'storming';
-  $('#stGoNote').textContent = s.out ? '고정한 칸은 그대로 두고 나머지를 새로 짭니다' : '브레인스토밍을 읽고 8페이지즈 개요를 짭니다';
+  const has = !!(s.out || (s.cast && s.cast.length) || (s.time && s.time.length));
+  $('#stGoNote').textContent = has ? '새로 넣은 내용을 지금까지 정리한 것에 합쳐 다시 정리합니다' : '넣은 내용과 조각함을 기승전결로 정리합니다';
+  $('#stLogBox').innerHTML = inputsH(s);
+  $('#stReset').hidden = !(has || (s.inputs || []).length || (s.brain || '').trim());
+  $('#stHistBox').innerHTML = s.out ? '' : ((s.hist || []).length ? histH(s) : '');
   renderRv(s);
   const out = $('#stOut');
-  out.hidden = !s.out;
-  if(!s.out){ out.innerHTML = ''; $('#stInBox').hidden = false; $('.st-go').hidden = false; renderStormBtn(); renderBand(); return; }
-  if(!s.cast) s.view = 'out';
-  const view = s.view || 'out';
-  $('#stInBox').hidden = view !== 'out'; $('.st-go').hidden = view !== 'out';
+  out.hidden = !has;
+  if(!has){ out.innerHTML = ''; $('#stInBox').hidden = false; $('.st-go').hidden = false; renderStormBtn(); renderBand(); return; }
+  const views = [['out', '개요', !!s.out], ['cast', '인물 ' + (s.cast || []).length, !!(s.cast && s.cast.length)], ['time', '연표 ' + (s.time || []).length, !!(s.time && s.time.length)]].filter(v => v[2]);
+  let view = s.view || 'out'; if(!views.some(v => v[0] === view)) view = s.view = views[0][0];
+  $('#stInBox').hidden = view !== views[0][0]; $('.st-go').hidden = view !== views[0][0];
   let h = '';
-  if(s.cast) h += '<div class="seg st-tabs" role="tablist" aria-label="스토밍 보기">' + [['out', '개요'], ['cast', '인물 ' + s.cast.length], ['time', '연표 ' + (s.time || []).length]].map(([v, l]) => '<button type="button" role="tab" class="seg-b' + (v === view ? ' on' : '') + '" aria-selected="' + (v === view) + '" data-view="' + v + '">' + l + '</button>').join('') + '</div>';
+  if(views.length > 1) h += '<div class="seg st-tabs" role="tablist" aria-label="스토밍 보기">' + views.map(([v, l]) => '<button type="button" role="tab" class="seg-b' + (v === view ? ' on' : '') + '" aria-selected="' + (v === view) + '" data-view="' + v + '">' + l + '</button>').join('') + '</div>';
   h += ctH();
   h += view === 'cast' ? castViewH(s) : view === 'time' ? timeViewH(s) : outViewH(s);
+  if(view !== 'out' && !s.out) h += histH(s);
   const askVal = $('#stAsk') ? $('#stAsk').value : '';
   out.innerHTML = h;
   if(askVal && $('#stAsk')) $('#stAsk').value = askVal;
@@ -1519,16 +1568,10 @@ $('#stRv').addEventListener('click', e => {
   const k = c.dataset.rv; stRv.dec[k] = !stRv.dec[k]; renderRv(stS());
 });
 $('#stRv').addEventListener('keydown', e => { const c = e.target.closest('.st-rv'); if(c && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); c.click(); } });
-function setPin(s, k, on){
-  s.out.pin = s.out.pin || {};
-  if(!!s.out.pin[k] === on) return;
-  if(on) s.out.pin[k] = true; else delete s.out.pin[k];
-  $('#stOut').querySelectorAll('[data-pin="' + k + '"]').forEach(b => { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '고정됨' : '고정'; });
-}
 $('#stOut').addEventListener('input', e => {
-  const s = stS(); if(!s.out) return;
+  const s = stS(); if(!s.out && !s.cast && !s.time) return;
   const t = e.target, v = t.value;
-  if(t.dataset.key){
+  if(t.dataset.key && s.out){
     const key = t.dataset.key;
     let top = key;
     if(key === 'kw') s.out.kw = v.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 15);
@@ -1540,7 +1583,6 @@ $('#stOut').addEventListener('input', e => {
       else ph[f] = v.trim();
       if(f === 't'){ const sum = t.closest('details').querySelector('.st-t'); if(sum) sum.textContent = ph.t; }
     } else s.out[key] = v.trim();
-    setPin(s, top, true);
     if(stAuto.delete(top)){ const n = t.closest('.st-card, details') && t.closest('.st-card, details').querySelector('.st-new'); if(n) n.remove(); }
     s.outAt = s.at = Date.now(); if(t.tagName === 'TEXTAREA') grow(t); markLt();
     return;
@@ -1550,7 +1592,7 @@ $('#stOut').addEventListener('input', e => {
     c[f] = v.trim(); c.mine = true;
     if(f === 'name'){ const n = $('#stOut').querySelector('[data-cname="' + id + '"]'); if(n) n.textContent = c.name || '이름 없음'; }
     if(f === 'role'){ const n = $('#stOut').querySelector('[data-crole="' + id + '"]'); if(n) n.textContent = c.role; }
-    s.out.people = derivePeople(s.cast);
+    if(s.out) s.out.people = derivePeople(s.cast);
     grow(t); ctDirty(); return;
   }
   if(t.dataset.tk && s.time){
@@ -1564,10 +1606,8 @@ $('#stOut').addEventListener('input', e => {
 $('#stOut').addEventListener('focusin', e => { if(e.target.closest('[data-ck],[data-tk]')) clearTimeout(reflT); });
 $('#stOut').addEventListener('focusout', e => { if(e.target.closest('[data-ck],[data-tk]') && W.cur() && stS().ctDirty) reflectSoon(); });
 $('#stOut').addEventListener('click', e => {
-  const s = stS(); if(!s.out) return;
+  const s = stS(); if(!s.out && !s.cast && !s.time) return;
   const t = e.target;
-  const pin = t.closest('[data-pin]');
-  if(pin){ e.preventDefault(); e.stopPropagation(); setPin(s, pin.dataset.pin, pin.getAttribute('aria-pressed') !== 'true'); s.at = Date.now(); markLt(); return; }
   const vw = t.closest('[data-view]');
   if(vw){ s.view = vw.dataset.view; renderStorm(); $('#stormBody').scrollTop = 0; return; }
   const act = t.closest('[data-act]');
@@ -1585,20 +1625,12 @@ $('#stOut').addEventListener('click', e => {
   if(cur){ s.cur = s.cur === cur.dataset.cur ? null : cur.dataset.cur; s.at = Date.now(); saveLt(); renderStorm(); return; }
   const seg = t.closest('[data-seg]');
   if(seg){ const k = seg.dataset.seg, d = $('#stOut').querySelector('details[data-ph="' + k + '"]'); if(d){ d.open = true; d.scrollIntoView({block: 'start', behavior: 'smooth'}); } return; }
-  const rs = t.closest('[data-restore]');
-  if(rs){
-    const i = +rs.dataset.restore, item = (s.hist || [])[i]; if(!item) return;
-    s.hist.splice(i, 1); pushHist(s, '되돌리기 전'); s.out = clone(item.out); if(s.cast) s.out.people = derivePeople(s.cast);
-    stAuto.clear(); s.outAt = s.at = Date.now(); saveLt(); renderStorm();
-    setProg(fmtWhen(item.at) + ' 판으로 되돌렸습니다.'); $('#stormBody').scrollTop = 0; return;
-  }
   if(t.id === 'stAskBtn'){ const a = $('#stAsk').value.trim(); if(a) runStorm('ask', a); else $('#stAsk').focus(); return; }
-  if(t.id === 'stDone'){ runDone(); return; }
-  if(t.id === 'stCastAdd'){ const c = {id: newId(), name: '', mine: true}; CF.forEach(([f]) => { c[f] = ''; }); s.cast.push(c); stOpen.add('c:' + c.id); renderStorm(); const ta = $('#stOut').querySelector('[data-ck="' + c.id + ':name"]'); if(ta) ta.focus(); return; }
+  if(t.id === 'stCastAdd'){ const c = {id: newId(), name: '', mine: true}; CF.forEach(([f]) => { c[f] = ''; }); (s.cast || (s.cast = [])).push(c); stOpen.add('c:' + c.id); renderStorm(); const ta = $('#stOut').querySelector('[data-ck="' + c.id + ':name"]'); if(ta) ta.focus(); return; }
   const cdel = t.closest('[data-cdel]');
   if(cdel){
     if(!cdel.classList.contains('arm')){ cdel.classList.add('arm'); cdel.textContent = '정말 지우기'; setTimeout(() => { cdel.classList.remove('arm'); cdel.textContent = '이 인물 지우기'; }, 3000); return; }
-    s.cast = s.cast.filter(c => c.id !== cdel.dataset.cdel); s.out.people = derivePeople(s.cast); ctDirty(); renderStorm(); reflectSoon(); return;
+    s.cast = s.cast.filter(c => c.id !== cdel.dataset.cdel); if(s.out) s.out.people = derivePeople(s.cast); ctDirty(); renderStorm(); reflectSoon(); return;
   }
   const tadd = t.closest('[data-tadd]');
   if(tadd || t.id === 'stTimeAdd'){
@@ -1617,11 +1649,49 @@ $('#stOut').addEventListener('toggle', e => {
   if(d.open){ stOpen.add(k); d.querySelectorAll('.st-ta').forEach(grow); } else stOpen.delete(k);
 }, true);
 $('#stBrain').addEventListener('input', () => { stS().brain = $('#stBrain').value; markLt(); });
-$('#stBrain').addEventListener('keydown', e => { if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); runStorm(stS().out ? 'again' : 'new'); } });
-$('#stUseMs').onchange = () => { stS().useMs = $('#stUseMs').checked; markLt(); };
+$('#stBrain').addEventListener('keydown', e => { if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); runStorm('run'); } });
+$('#stReadMs').onchange = () => { stS().readMs = $('#stReadMs').checked; stS().at = Date.now(); markLt(); };
+[['#stMkOut', 'out'], ['#stMkCast', 'cast'], ['#stMkTime', 'time']].forEach(([id, k]) => { $(id).onchange = () => { const s = stS(); s.make = Object.assign({}, stMake(s), {[k]: $(id).checked}); s.at = Date.now(); markLt(); }; });
+$('#stBand').onchange = () => { const s = stS(); s.band = $('#stBand').checked; s.at = Date.now(); markLt(); renderBand(); };
+/* 두 번 눌러야 하는 단추(지우기·초기화): 첫 번째엔 글이 바뀌고 3초 뒤 돌아온다 */
+function armed(b, txt){ if(b.classList.contains('arm')) return true; const t0 = b.textContent; b.classList.add('arm'); b.textContent = txt; setTimeout(() => { if(b.isConnected){ b.classList.remove('arm'); b.textContent = t0; } }, 3000); return false; }
+function restoreHist(i){
+  const s = stS(), item = (s.hist || [])[i]; if(!item) return;
+  s.hist.splice(i, 1);
+  if(s.out || s.cast || (s.inputs || []).length) pushHist(s, '되돌리기 전', !!item.inputs);
+  if(item.inputs){   // 초기화 전 판: 통째로
+    s.out = item.out ? clone(item.out) : null; s.cast = item.cast ? clone(item.cast) : null; s.time = item.time ? clone(item.time) : null;
+    s.inputs = clone(item.inputs); if(item.brain && !(s.brain || '').trim()) s.brain = item.brain;
+    s.sync = s.cast ? {cast: clone(s.cast), time: clone(s.time || [])} : null; s.ctDirty = false;
+  } else s.out = clone(item.out);
+  if(s.cast && s.out) s.out.people = derivePeople(s.cast);
+  stAuto.clear(); stRv = null; stCT = null; s.outAt = s.at = Date.now(); saveLt(); renderStorm();
+  setProg(fmtWhen(item.at) + ' 판으로 되돌렸습니다.'); $('#stormBody').scrollTop = 0;
+}
+$('#stormDlg').addEventListener('click', e => {
+  const t = e.target, s = stS();
+  if(stBusy && t.closest('[data-restore],[data-hdel],#stHistClear,#stReset')) return;
+  const rs = t.closest('[data-restore]'); if(rs){ restoreHist(+rs.dataset.restore); return; }
+  const hd = t.closest('[data-hdel]');
+  if(hd){ if(!armed(hd, '정말 지우기')) return; (s.hist || []).splice(+hd.dataset.hdel, 1); s.at = Date.now(); saveLt(); stOpen.add('hist'); renderStorm(); return; }
+  if(t.id === 'stHistClear'){ if(!armed(t, '한 번 더 누르면 모두 지웁니다')) return; s.hist = []; s.at = Date.now(); saveLt(); renderStorm(); setProg('지난 판을 모두 지웠습니다.'); return; }
+  const ib = t.closest('[data-iback]');
+  if(ib){ const x = (s.inputs || [])[+ib.dataset.iback]; if(!x) return; s.brain = ((s.brain || '').trim() ? s.brain.trim() + '\n\n' : '') + x.t; $('#stBrain').value = s.brain; s.at = Date.now(); markLt(); $('#stInBox').open = true; $('#stBrain').focus(); setProg('넣은 내용을 칸에 다시 넣었습니다. 고친 뒤 storming을 누르면 다시 합쳐 정리합니다.'); return; }
+  const idl = t.closest('[data-idel]');
+  if(idl){ if(!armed(idl, '정말 지우기')) return; (s.inputs || []).splice(+idl.dataset.idel, 1); s.at = Date.now(); saveLt(); stOpen.add('log'); renderStorm(); return; }
+  if(t.id === 'stReset'){
+    if(!armed(t, '한 번 더 누르면 비웁니다')) return;
+    pushHist(s, '초기화 전', true);
+    Object.assign(s, {out: null, cast: null, time: null, sync: null, cur: null, ctDirty: false, inputs: [], brain: '', view: 'out', outAt: 0, ctAt: 0, at: Date.now()});
+    stRv = null; stCT = null; stAuto.clear(); clearTimeout(reflT);
+    $('#stBrain').value = ''; saveLt(); $('#stInBox').open = true; renderStorm();
+    setProg('스토밍을 비웠습니다. 넣은 내용과 정리한 것은 「지난 판」에 남아 있어 되돌릴 수 있습니다.'); return;
+  }
+});
+$('#stormDlg').addEventListener('toggle', e => { const d = e.target; if(!d.matches) return; const k = d.matches('details.st-hist') ? 'hist' : d.matches('details.st-log') ? 'log' : null; if(k){ if(d.open) stOpen.add(k); else stOpen.delete(k); } }, true);
 $('#stTarget').addEventListener('input', () => { stS().target = Math.max(0, Math.min(5000, parseInt($('#stTarget').value, 10) || 0)); markLt(); renderStorm(); });
 $('#stEnd').onchange = () => { stS().endroll = $('#stEnd').checked; markLt(); renderStorm(); };
-$('#stGo').onclick = () => runStorm(stS().out ? 'again' : 'new');
+$('#stGo').onclick = () => runStorm('run');
 $('#stStop').onclick = () => { if(stBusy) stBusy.ctl.abort(); };
 function openStorm(k){
   if(!W.cur()) return;
@@ -1645,7 +1715,7 @@ function charsToCaret(){
 }
 function renderBand(){
   const b = $('#band'), s = lt && lt.storm;
-  if(!s || !s.out){ b.hidden = true; b.innerHTML = ''; return; }
+  if(!s || !s.out || !s.band){ b.hidden = true; b.innerHTML = ''; return; }   // 본문 아래 분량 표시는 스토밍에서 켤 때만
   const l = stList(s), tot = stTotal(s);
   const c = charsToCaret(); if(c != null) bandChars = c;
   const chars = bandChars != null ? Math.min(bandChars, countChars()) : countChars();
