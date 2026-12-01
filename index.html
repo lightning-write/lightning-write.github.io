@@ -133,7 +133,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #exportMenu{min-width:300px}
 #exportMenu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 
-#findbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-block:0 9px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#findbox{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--chrome);border-top:1px solid var(--line);padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #findbox input{width:150px}
 #fInfo{font-size:13px;color:var(--muted)}
 
@@ -232,7 +232,9 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #modePop .mi[aria-checked="true"]{background:var(--hover);font-weight:600}
 #modePop .mi[aria-checked="true"]::before{content:"✓ ";color:var(--accent)}
 #status i{font-style:normal}
-#status .st-mode{display:inline-flex;align-items:center;gap:2px}
+#status .st-mode{display:inline-flex;align-items:center;gap:2px;margin-right:auto}   /* 글 종류·돋보기는 왼쪽, 글자 수·매수는 오른쪽 */
+#status .st-cnt{display:inline-flex;align-items:center;gap:inherit}
+#status #syncTag:empty{display:none}
 #status .st-find{width:26px;height:26px;color:var(--muted)}
 #status .st-find svg{width:16px;height:16px}
 #status .sh{display:none}
@@ -718,15 +720,6 @@ button.danger:disabled{opacity:.4}
       </div>
       <button id="hideBtn" class="icon" title="메뉴 접기 (Esc)" aria-label="메뉴 접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
-    <div id="findbox" hidden>
-      <input id="fFind" type="text" placeholder="찾을 말" aria-label="찾을 말">
-      <input id="fRep" type="text" placeholder="바꿀 말" aria-label="바꿀 말">
-      <button id="fCount">개수 세기</button>
-      <button id="fOne">하나 바꾸기</button>
-      <button id="fAll">모두 바꾸기</button>
-      <span id="fInfo"></span>
-      <button id="fClose" class="ghost">닫기</button>
-    </div>
   </header>
 
   <div id="fmtPop" class="pop" hidden>
@@ -818,11 +811,20 @@ button.danger:disabled{opacity:.4}
     </main>
   </div>
 
+  <div id="findbox" hidden>   <!-- 찾기·바꾸기: 아래 정보란 바로 위 -->
+    <input id="fFind" type="text" placeholder="찾을 말" aria-label="찾을 말">
+    <input id="fRep" type="text" placeholder="바꿀 말" aria-label="바꿀 말">
+    <button id="fCount">개수 세기</button>
+    <button id="fOne">하나 바꾸기</button>
+    <button id="fAll">모두 바꾸기</button>
+    <span id="fInfo"></span>
+    <button id="fClose" class="ghost">닫기</button>
+  </div>
   <footer id="status">
     <span class="st-mode"><button id="modeBtn" type="button" data-pop="modePop" data-up="1" aria-haspopup="true" aria-expanded="false" title="글 종류. 눌러서 바꿉니다. 번개와 build가 그 종류에 맞게 씁니다">소설 ▾</button><button id="findBtn" class="icon st-find" type="button" title="찾기·바꾸기 (Ctrl+F)" aria-label="찾기·바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button></span>
-    <span><i class="lg">공백 포함</i><i class="sh">포함</i> <b id="sChars">0</b>자</span>
+    <span class="st-cnt"><span><i class="lg">공백 포함</i><i class="sh">포함</i> <b id="sChars">0</b>자</span>
     <span><i class="lg">공백 제외</i><i class="sh">제외</i> <b id="sNoSp">0</b>자</span>
-    <span><i class="lg">원고지</i> <b id="sPages">0</b>매</span>
+    <span><i class="lg">원고지</i> <b id="sPages">0</b>매</span></span>
     <span id="syncTag"></span>
   </footer>
 
