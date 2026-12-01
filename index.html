@@ -417,7 +417,8 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .st-grp b{font-size:15px;font-weight:700;color:var(--accent);letter-spacing:.04em}
 .st-mk{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .st-ol{color:var(--ink);font-weight:500}
-#stReset{margin-left:auto;font-size:12.5px}
+.st-reset{display:flex;justify-content:flex-end;margin:4px 0 6px}
+#stReset{font-size:12.5px;padding:3px 10px}
 #stReset.arm,.st-hist .fdel.arm,.st-log .fdel.arm{color:var(--warn);font-weight:600}
 .st-hist li{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .st-hb{display:inline-flex;gap:4px;flex:none}
@@ -900,7 +901,7 @@ button.danger:disabled{opacity:.4}
           <label title="본문 아래에 지금 단계와 원고 분량을 보여 주는 띠"><input id="stBand" type="checkbox"> 본문 아래 분량 표시</label>
         </div>
       </details>
-      <div class="st-go"><button id="stGo" class="primary" type="button">storming</button><button id="stStop" type="button" hidden>멈추기</button><span id="stGoNote"></span><button id="stReset" class="ghost fdel" type="button" hidden title="넣은 내용과 정리한 개요·인물·연표를 비웁니다(지난 판에 남음)">초기화</button></div>
+      <div class="st-go"><button id="stGo" class="primary" type="button">storming</button><button id="stStop" type="button" hidden>멈추기</button><span id="stGoNote"></span></div>
       <div id="stHistBox"></div>
       <p id="stProg" role="status"></p>
       <div id="stRv" hidden></div>

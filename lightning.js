@@ -1438,9 +1438,11 @@ function mapH(s){
     + '<svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">' + band + '<line class="zero" x1="0" x2="600" y1="60" y2="60"/>' + seps + '<polyline class="cv" points="' + pts + '"/></svg>'
     + '<div class="st-segs" role="group" aria-label="단계 펼치기">' + list.map((p, i) => '<button type="button" data-seg="' + p.k + '" style="flex:' + p.w + ' 1 0" class="' + (p.k === s.cur ? 'cur ' : '') + (s.out.phases[p.k] ? 'has' : '') + '" title="' + (i + 1) + '. ' + p.n + '" aria-label="' + (i + 1) + '. ' + p.n + ' 펼치기">' + (i + 1) + '</button>').join('') + '</div></div>';
 }
+/* 초기화 단추: 그래프 오른쪽 아래, 이야기의 뼈대 칸 오른쪽 위(개요가 없으면 인물·연표 보기 맨 위 오른쪽) */
+const resetH = () => '<div class="st-reset"><button id="stReset" class="ghost fdel" type="button"' + (stBusy ? ' disabled' : '') + ' title="넣은 내용과 정리한 개요·인물·연표를 비웁니다(지난 판에 남음)">초기화</button></div>';
 function outViewH(s){
   const o = s.out, list = stList(s);
-  let h = mapH(s);
+  let h = mapH(s) + resetH();
   h += '<div class="st-card"><h3><span class="sp">이야기의 뼈대' + newH('read') + '</span></h3>' + taH('read', o.read, '어떤 결핍을 가진 인물이 어떤 장애물을 만나…', '이야기의 뼈대') + '</div>';
   h += '<div class="st-card"><h3><span class="sp">로그라인' + newH('logline') + '</span></h3>' + taH('logline', o.logline, '한 문장 로그라인', '로그라인') + '</div>';
   if(s.cast && s.cast.length) h += '<div class="st-card"><h3><span class="sp">인물</span><button type="button" data-view="cast">인물표 열기</button></h3><p class="st-people">' + esc((o.people || []).map(p => p.name + (p.role ? ' · ' + p.role : '')).join('   ')) + '</p></div>';
@@ -1514,7 +1516,6 @@ function renderStorm(){
   const has = !!(s.out || (s.cast && s.cast.length) || (s.time && s.time.length));
   $('#stGoNote').textContent = has ? '새로 넣은 내용을 지금까지 정리한 것에 합쳐 다시 정리합니다' : '넣은 내용과 조각함을 기승전결로 정리합니다';
   $('#stLogBox').innerHTML = inputsH(s);
-  $('#stReset').hidden = !(has || (s.inputs || []).length || (s.brain || '').trim());
   $('#stHistBox').innerHTML = s.out ? '' : ((s.hist || []).length ? histH(s) : '');
   renderRv(s);
   const out = $('#stOut');
@@ -1526,6 +1527,7 @@ function renderStorm(){
   let h = '';
   if(views.length > 1) h += '<div class="seg st-tabs" role="tablist" aria-label="스토밍 보기">' + views.map(([v, l]) => '<button type="button" role="tab" class="seg-b' + (v === view ? ' on' : '') + '" aria-selected="' + (v === view) + '" data-view="' + v + '">' + l + '</button>').join('') + '</div>';
   h += ctH();
+  if(view !== 'out' && !s.out) h += resetH();
   h += view === 'cast' ? castViewH(s) : view === 'time' ? timeViewH(s) : outViewH(s);
   if(view !== 'out' && !s.out) h += histH(s);
   const askVal = $('#stAsk') ? $('#stAsk').value : '';
