@@ -510,7 +510,9 @@ function replaceIn(f, r, once){
   return done;
 }
 function openFind(){ $('#findbox').hidden = false; if(prefs.focus) setFocus(false); $('#fFind').focus(); $('#fFind').select(); }
-// 찾기·바꾸기는 메뉴 단추 없이 Ctrl+F(⌘F)로만 연다
+// 찾기·바꾸기: 아래 정보란의 글 종류 옆 돋보기, 또는 Ctrl+F(⌘F)
+$('#findBtn').addEventListener('mousedown', e => e.preventDefault());   // 본문에서 고른 글을 그대로 두고
+$('#findBtn').onclick = () => { if($('#findbox').hidden) openFind(); else { $('#findbox').hidden = true; paper.focus(); } };
 $('#fClose').onclick = () => { $('#findbox').hidden = true; paper.focus(); };
 $('#fCount').onclick = () => { const f = $('#fFind').value; $('#fInfo').textContent = f ? (plain().split(f).length - 1) + '건 있습니다' : '찾을 말을 입력하세요'; };
 $('#fOne').onclick = () => { const n = replaceIn($('#fFind').value, $('#fRep').value, true); $('#fInfo').textContent = n ? '1건 바꿨습니다' : '찾는 말이 없습니다'; if(n) onEdit(); };

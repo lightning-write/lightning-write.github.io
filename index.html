@@ -232,6 +232,9 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #modePop .mi[aria-checked="true"]{background:var(--hover);font-weight:600}
 #modePop .mi[aria-checked="true"]::before{content:"✓ ";color:var(--accent)}
 #status i{font-style:normal}
+#status .st-mode{display:inline-flex;align-items:center;gap:2px}
+#status .st-find{width:26px;height:26px;color:var(--muted)}
+#status .st-find svg{width:16px;height:16px}
 #status .sh{display:none}
 #status b{color:var(--ink);font-weight:500}
 #syncTag{display:none}   /* 저장·동기화 상태는 위쪽 저장 표시와 설정 창에 있어서 아래 표시줄에서는 숨김 */
@@ -816,7 +819,7 @@ button.danger:disabled{opacity:.4}
   </div>
 
   <footer id="status">
-    <button id="modeBtn" type="button" data-pop="modePop" data-up="1" aria-haspopup="true" aria-expanded="false" title="글 종류. 눌러서 바꿉니다. 번개와 build가 그 종류에 맞게 씁니다">소설 ▾</button>
+    <span class="st-mode"><button id="modeBtn" type="button" data-pop="modePop" data-up="1" aria-haspopup="true" aria-expanded="false" title="글 종류. 눌러서 바꿉니다. 번개와 build가 그 종류에 맞게 씁니다">소설 ▾</button><button id="findBtn" class="icon st-find" type="button" title="찾기·바꾸기 (Ctrl+F)" aria-label="찾기·바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button></span>
     <span><i class="lg">공백 포함</i><i class="sh">포함</i> <b id="sChars">0</b>자</span>
     <span><i class="lg">공백 제외</i><i class="sh">제외</i> <b id="sNoSp">0</b>자</span>
     <span><i class="lg">원고지</i> <b id="sPages">0</b>매</span>
