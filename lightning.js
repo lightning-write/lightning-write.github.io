@@ -77,32 +77,37 @@ function renderKind(){
 let proseT = null;
 paper.addEventListener('input', () => { proseDirty = true; if(modeId() === 'prose'){ clearTimeout(proseT); proseT = setTimeout(renderKind, 700); } });
 function renderPrefs(){
-  const para = prefs.len === 'para', b = $('#lenBtn'), D = KIND[typeof lt === 'undefined' ? 'novel' : kindId()];
-  b.dataset.tip = para ? 'blocks' : 'block';
-  b.dataset.tipD = para ? '번개 한 번에 ' + D.tipP + '이 나옵니다. 누르면 ' + D.tipS + '(block)으로' : '번개 한 번에 ' + D.tipS + '이 나옵니다. 누르면 ' + D.tipP + '(blocks)으로';
-  b.setAttribute('aria-label', para ? 'blocks: ' + D.tipP + '. 누르면 block으로' : 'block: ' + D.tipS + '. 누르면 blocks로');
-  $('#lenIcS').toggleAttribute('hidden', para); $('#lenIcP').toggleAttribute('hidden', !para);
   document.querySelectorAll('[data-tier]').forEach(x => { const on = x.dataset.tier === prefs.tier; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
   $('#aiSmartQ').checked = !!prefs.smartq;
   renderBoltSw();
 }
-/* 번개 켜고 끄기: 켜면 오른쪽 아래 번개 단추와 block/blocks가 나오고, 그 단추로만 번개를 친다 (기기마다 기억) */
+/* 툴바 번개(lightning) 한 단추로 켜기·길이·끄기를 돈다 (기기마다 기억, 단추 자리는 움직이지 않음)
+   꺼짐(번개 테두리만) → block(번개 속이 채워짐: 한두 문장) → blocks(번개 바깥이 채워짐: 한 문단) → 꺼짐
+   켜져 있으면 오른쪽 아래에 번개 단추가 나오고, 그 단추로만 번개를 친다 */
+const boltState = () => !prefs.bolt ? 'off' : prefs.len === 'para' ? 'para' : 'short';
+const kindNow = () => { try{ return KIND[kindId()] || KIND.novel; }catch(e){ return KIND.novel; } };   // 처음 그릴 때는 원고 자료(lt)가 아직 없음
 function renderBoltSw(){
-  const on = !!prefs.bolt, sw = $('#boltSw');
-  sw.setAttribute('aria-pressed', String(on));
-  sw.dataset.tipD = on ? '번개가 켜져 있습니다. 오른쪽 아래 번개 단추로 칩니다. 누르면 끕니다' : '번개가 꺼져 있습니다. 누르면 오른쪽 아래에 번개 단추가 나옵니다';
-  sw.setAttribute('aria-label', on ? 'lightning: 번개 켜짐. 누르면 끔' : 'lightning: 번개 꺼짐. 누르면 켬');
-  $('#boltBtn').hidden = !on;
-  $('#lenBtn').hidden = !on;   // block/blocks는 번개 길이만 정하므로 번개가 꺼져 있으면 숨김
+  const st = boltState(), sw = $('#boltSw'), D = kindNow();
+  sw.dataset.st = st;
+  sw.setAttribute('aria-pressed', st === 'off' ? 'false' : st === 'para' ? 'true' : 'mixed');
+  sw.dataset.tip = st === 'off' ? 'lightning' : st === 'para' ? 'lightning · blocks' : 'lightning · block';
+  sw.dataset.tipD = st === 'off' ? '번개가 꺼져 있습니다. 누르면 켜집니다(block: ' + D.tipS + '). 한 번 더 누르면 blocks(' + D.tipP + ')'
+    : st === 'short' ? '번개 한 번에 ' + D.tipS + '(block). 오른쪽 아래 번개 단추로 칩니다. 누르면 blocks(' + D.tipP + ')로'
+    : '번개 한 번에 ' + D.tipP + '(blocks). 오른쪽 아래 번개 단추로 칩니다. 누르면 번개를 끕니다';
+  sw.setAttribute('aria-label', st === 'off' ? 'lightning: 번개 꺼짐. 누르면 block으로 켬' : st === 'short' ? 'lightning: block(' + D.tipS + '). 누르면 blocks로' : 'lightning: blocks(' + D.tipP + '). 누르면 끔');
+  $('#boltBtn').hidden = st === 'off';
 }
 $('#boltSw').addEventListener('pointerdown', e => e.preventDefault());
 $('#boltSw').onclick = () => {
-  prefs.bolt = !prefs.bolt; savePrefs();
-  if(!prefs.bolt){ stopGen(); hideSug(); }
-  renderBoltSw();
+  const st = boltState();
+  if(st === 'off'){ prefs.bolt = true; prefs.len = 'short'; }
+  else if(st === 'short') prefs.len = 'para';
+  else { prefs.bolt = false; prefs.len = 'short'; stopGen(); hideSug(); }
+  savePrefs(); renderBoltSw();
+  const D = kindNow();
+  if(prefs.bolt) toast(prefs.len === 'para' ? 'blocks · 번개 한 번에 ' + D.tipP : 'block · 번개 한 번에 ' + D.tipS, 2000);
 };
 renderBoltSw();
-$('#lenBtn').onclick = () => { prefs.len = prefs.len === 'para' ? 'short' : 'para'; savePrefs(); renderPrefs(); toast(prefs.len === 'para' ? 'blocks · 번개 한 번에 한 문단' : 'block · 번개 한 번에 한두 문장', 2200); };
 document.querySelectorAll('[data-tier]').forEach(b => { b.onclick = () => { prefs.tier = b.dataset.tier; savePrefs(); renderPrefs(); }; });
 $('#aiSmartQ').onchange = () => { prefs.smartq = $('#aiSmartQ').checked; savePrefs(); };
 
