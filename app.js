@@ -28,7 +28,7 @@ prefs.ls = 0; prefs.wrap = 'char';  // 자간 0, 글자 단위 줄 나눔으로 
 const savePrefs = () => lsSet('prefs', prefs);
 function applyPrefs(){
   $('#font').value = prefs.font; if($('#font').selectedIndex < 0) $('#font').selectedIndex = 0;
-  if(fsTarget !== 'sel'){ $('#fsize').value = prefs.fs; $('#fsVal').textContent = prefs.fs; } $('#lh').value = prefs.lh; $('#lhVal').textContent = String(Math.round(prefs.lh * 100) / 100);
+  if(fsTarget !== 'sel'){ $('#fsize').value = prefs.fs; $('#fsVal').textContent = prefs.fs; } $('#lh').value = prefs.lh; $('#lhVal').textContent = (Math.round(prefs.lh * 100) / 100).toFixed(Math.round(prefs.lh * 100) % 10 ? 2 : 1); syncSteps();
   $('#indent').checked = prefs.indent;
   $('#tw').checked = !!prefs.tw;
   paper.classList.toggle('tw', !!prefs.tw);
@@ -176,6 +176,7 @@ function renderList(){
 /* ---------- 열기 · 저장 ---------- */
 function setContent(html, title){
   paper.innerHTML = html && html.trim() ? html : '<div><br></div>';
+  cleanJunk(paper);
   $('#title').value = title && title !== '제목 없는 원고' ? title : '';
   stats(); outline();
   document.dispatchEvent(new Event('wongo:open'));
@@ -432,6 +433,37 @@ $('#fsize').oninput = () => {
 $('#lh').oninput = () => { prefs.lh = +$('#lh').value; savePrefs(); applyPrefs(); };
 $('#indent').onchange = () => { prefs.indent = $('#indent').checked; savePrefs(); applyPrefs(); };
 $('#tw').onchange = () => { prefs.tw = $('#tw').checked; savePrefs(); applyPrefs(); };
+/* 서식: 글자 크기·줄간격은 −/+ 단추로 한 단계씩(꾹 누르면 이어서). 값은 숨은 슬라이더(#fsize, #lh)에 담아
+   원래 처리(input: 바로 반영, change: 고른 부분 크기 마무리)를 그대로 쓴다 */
+function stepVal(id, d){
+  const el = $('#' + id), v0 = +el.value;
+  const v = Math.max(+el.min, Math.min(+el.max, Math.round((v0 + d) * 100) / 100));
+  if(v === v0) return false;
+  el.value = v;
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+  // 고른 부분 크기는 슬라이더를 놓을 때처럼 마지막 누름 뒤에 한 번만 마무리(change) — 누를 때마다 마무리하면 span이 겹겹이 쌓임
+  clearTimeout(stepChgT[id]); stepChgT[id] = setTimeout(() => el.dispatchEvent(new Event('change', {bubbles: true})), 700);
+  syncSteps(); return true;
+}
+const stepChgT = {};
+function syncSteps(){
+  document.querySelectorAll('[data-step]').forEach(b => {
+    const [id, d] = b.dataset.step.split(':'), el = $('#' + id);
+    b.disabled = +d < 0 ? +el.value <= +el.min : +el.value >= +el.max;
+  });
+}
+document.querySelectorAll('[data-step]').forEach(b => {
+  const [id, d] = b.dataset.step.split(':'); let t1 = null, t2 = null;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); if(e.button > 0) return;
+    stop(); stepVal(id, +d);
+    t1 = setTimeout(() => { t2 = setInterval(() => { if(!stepVal(id, +d)) stop(); }, 90); }, 450);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('click', e => { if(e.detail === 0) stepVal(id, +d); });   // 키보드(Enter·Space)
+});
+syncSteps();
 
 $('#title').addEventListener('input', onEdit);
 /* 아래쪽 표시줄 높이를 재서 번개 단추가 그 위에 뜨게 한다(줄이 늘어도 겹치지 않게) */
@@ -497,6 +529,14 @@ paper.addEventListener('paste', e => {
    지울 글이 없으면 아무 일도 하지 않는다. 그냥 두면 브라우저가 첫 문단 상자를 지워서,
    커서가 들여쓰기 밖 맨 앞 칸으로 가고 그 뒤로 친 첫 문단이 들여쓰기 없이 써진다 */
 const BLOCK_RE = /^(DIV|P|H[1-6]|LI|UL|OL|BLOCKQUOTE)$/;
+/* 크롬이 문단을 잇거나 잘라낼 때 앞뒤 모양을 지키려고 남기는 찌꺼기(인라인 style의 span·font, 문단 div의 style)를
+   원고를 열 때 걷어 낸다. 쓰는 중에는 DOM을 건드리지 않고(되돌리기가 깨짐) CSS로만 무시한다(index.html #paper span[style]) */
+function cleanJunk(root){
+  root.querySelectorAll('font').forEach(f => { f.querySelectorAll('b,strong,i,em').forEach(x => x.replaceWith(...x.childNodes)); f.replaceWith(...f.childNodes); });
+  root.querySelectorAll('span[style]:not(.fs)').forEach(sp => { sp.removeAttribute('style'); if(!sp.attributes.length) sp.replaceWith(...sp.childNodes); });
+  for(const d of root.children) if(d.hasAttribute('style')) d.removeAttribute('style');
+  root.normalize();
+}
 const wsNode = n => n.nodeType === 3 && !n.nodeValue.trim();
 function atPaperStart(){
   const s = getSelection(); if(!s.rangeCount || !s.isCollapsed) return false;
@@ -510,52 +550,48 @@ function atPaperStart(){
   return f.textContent === '' && !f.querySelector('br,img');
 }
 paper.addEventListener('beforeinput', e => { if(e.inputType === 'deleteContentBackward' && atPaperStart()) e.preventDefault(); });
-/* 그래도 문단 상자 밖에 글이 놓이면(휴대폰 입력기, 전체 선택 후 지우기 등) 커서가 있는 자리를 문단 상자로 감싼다.
+/* 그래도 문단 상자 밖에 글이 놓이면(전체 선택 후 지우기·잘라내기, 휴대폰 입력기 등) 커서가 있는 줄을 문단 상자로 감싼다.
+   손으로 DOM을 고치면 되돌리기가 어긋나므로 브라우저 명령(formatBlock)으로 — 되돌리기 기록에 한 걸음으로 남는다.
    한글 조합 중에는 건드리지 않는다(조합이 깨짐) */
 function keepBlock(){
   const s = getSelection(); if(!s.rangeCount) return;
-  const n = s.anchorNode, o = s.anchorOffset;
+  const n = s.anchorNode;
   if(!n || (n !== paper && !paper.contains(n))) return;
-  const inl = x => x.nodeType === 3 || (x.nodeType === 1 && !BLOCK_RE.test(x.tagName));
-  let a, b;
-  if(n === paper){
-    if([...paper.children].some(x => BLOCK_RE.test(x.tagName))) return;
-    a = paper.firstChild; b = paper.lastChild;
-  } else {
+  if(n === paper){ if([...paper.children].some(x => BLOCK_RE.test(x.tagName))) return; }
+  else {
     let top = n; while(top.parentNode !== paper) top = top.parentNode;
-    if(!inl(top)) return;
-    a = b = top;
-    while(a.previousSibling && inl(a.previousSibling)) a = a.previousSibling;
-    while(b.nextSibling && inl(b.nextSibling)) b = b.nextSibling;
+    if(top.nodeType === 1 && BLOCK_RE.test(top.tagName)) return;
   }
-  const d = document.createElement('div');
-  if(a){ paper.insertBefore(d, a); for(let x = a; x;){ const nx = x === b ? null : x.nextSibling; d.appendChild(x); x = nx; } }
-  else paper.appendChild(d);
-  if(!d.textContent && !d.querySelector('br')){ d.textContent = ''; d.appendChild(document.createElement('br')); }
-  if(n === paper || !d.contains(n)) s.collapse(d, 0); else s.collapse(n, o);
+  document.execCommand('formatBlock', false, 'div');
 }
-/* 백스페이스·Delete로 두 문단을 이으면 크롬이 뒤 문단 글을 <span style="text-indent: 1em">으로 감싸 남긴다(보이지는 않는 찌꺼기). 걷어 낸다 */
-function dropIndentSpans(){
-  const s = getSelection(); if(!s.rangeCount) return;
-  const n = s.anchorNode, o = s.anchorOffset;
-  if(!n || n === paper || !paper.contains(n)) return;
-  let top = n; while(top.parentNode !== paper) top = top.parentNode;
-  if(top.nodeType !== 1) return;
-  let moved = false;
-  for(const sp of top.querySelectorAll('span[style*="text-indent"]')){
-    sp.style.removeProperty('text-indent');
-    if((sp.getAttribute('style') || '').trim()) continue;
-    sp.removeAttribute('style');
-    if(sp.attributes.length) continue;
-    while(sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
-    sp.remove(); moved = true;
-  }
-  if(moved && n.isConnected) s.collapse(n, o);
+/* 잘라내기·지우기 뒤 크롬의 '치던 모양(typing style)' 버리기 ----------
+   장 제목 줄처럼 모양이 다른 문단을 통째로 잘라 내거나 지운 뒤 글을 치면, 크롬이 지워진 글의 모양을
+   <font color><span style="font-size: 19.2px"><b>…로 새 글에 입혀 글자가 갑자기 커지거나 작아졌다.
+   지운 직후 커서 자리를 한 번 다시 놓으면 그 모양이 버려진다(DOM은 건드리지 않아 되돌리기는 그대로).
+   휴대폰 입력기를 흔들지 않게, 고른 범위를 지웠거나 문단 끝에서 문단을 이을 때만 */
+let delReset = false;
+function atBlockEdge(back){
+  const s = getSelection(); if(!s.rangeCount) return false;
+  const r = s.getRangeAt(0), c = r.startContainer;
+  if(c === paper || !paper.contains(c)) return true;
+  let top = c; while(top.parentNode !== paper) top = top.parentNode;
+  const q = document.createRange();
+  if(back){ q.setStart(top, 0); q.setEnd(c, r.startOffset); } else { q.setStart(c, r.startOffset); q.setEnd(top, top.nodeType === 3 ? top.nodeValue.length : top.childNodes.length); }
+  return q.toString() === '';
 }
+paper.addEventListener('beforeinput', e => {
+  if(e.isComposing || !/^delete/.test(e.inputType || '')) return;
+  const s = getSelection();
+  delReset = /ByCut|ByDrag/.test(e.inputType) || (s.rangeCount && !s.isCollapsed) || (/Backward/.test(e.inputType) ? atBlockEdge(true) : atBlockEdge(false));
+});
 paper.addEventListener('input', e => {
-  if(e.isComposing) return;
+  if(e.isComposing || /^history/.test(e.inputType || '')) return;   // 되돌리기·다시하기가 만든 모양은 그대로 둔다
   keepBlock();
-  if(/^delete/.test(e.inputType || '')) dropIndentSpans();
+  if(delReset && /^delete/.test(e.inputType || '')){
+    const s = getSelection();
+    if(s.rangeCount && paper.contains(s.anchorNode)){ const r = s.getRangeAt(0); s.removeAllRanges(); s.addRange(r); }
+  }
+  delReset = false;
 });
 paper.addEventListener('compositionend', () => setTimeout(keepBlock, 0));
 
@@ -608,7 +644,8 @@ function paragraphs(root){
       else if(n.nodeType === 1){
         const tag = n.tagName;
         if(tag === 'BR'){ if(!p) start(chap); end(); continue; }
-        const f = {b: fmt.b || tag === 'B' || tag === 'STRONG' || /bold|[6-9]00/.test(n.style.fontWeight), i: fmt.i || tag === 'I' || tag === 'EM' || n.style.fontStyle === 'italic', r: n.classList && n.classList.contains('fs') ? (Number(n.dataset.r) || 1) : (fmt.r || 1)};
+        const f = {b: fmt.b || tag === 'B' || tag === 'STRONG', i: fmt.i || tag === 'I' || tag === 'EM',   // 인라인 style의 굵기·기울임은 크롬 찌꺼기라 보지 않음(화면에서도 무시)
+           r: n.classList && n.classList.contains('fs') ? (Number(n.dataset.r) || 1) : (fmt.r || 1)};
         if(/^(DIV|P|H[1-6]|LI)$/.test(tag)){
           end(); const c = chap || n.classList.contains('chap'); const before = paras.length;
           walk(n, f, c);
@@ -875,6 +912,7 @@ function setFsTarget(t){
   const sl = $('#fsize');
   if(t === 'sel'){ sl.min = 10; sl.max = 48; const px = fsSelPx(); sl.value = px; $('#fsVal').textContent = px; }
   else { sl.min = 11; sl.max = 30; sl.value = prefs.fs; $('#fsVal').textContent = prefs.fs; }
+  syncSteps();
 }
 function fsInit(){
   fsRange = fsLiveRange() || (fsSnap && fsSnap.cloneRange()) || null; fsSnap = null; fsSpans = null;

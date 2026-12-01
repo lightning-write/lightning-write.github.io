@@ -84,6 +84,9 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .seg-b.on:hover{background:var(--accent)}
 #fsSelN{font-size:11px;opacity:.85;margin-left:3px}
 .lh-wrap{display:flex;align-items:center;gap:6px}
+.step{display:inline-flex;align-items:center;gap:4px}
+.step .val{min-width:36px;text-align:center}
+.st-b{width:32px;height:28px;padding:0;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .lh-wrap input{width:110px;accent-color:var(--accent)}
 .mi{display:block;width:100%;border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;line-height:1.4;white-space:normal}
 .mi:hover{background:var(--hover)}
@@ -190,7 +193,12 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
   text-align:justify;word-break:var(--wb,normal);letter-spacing:var(--ls,0);overflow-wrap:break-word;outline:none;caret-color:var(--accent)}
 #paper:focus,#paper:focus-visible{outline:none}
 #paper div,#paper p{margin:0;min-height:1em}
-#paper.indent > div:not(.chap),#paper.indent > p{text-indent:1em}
+/* 크롬이 문단을 잇거나 잘라낼 때 앞뒤 모양을 지키려고 남기는 인라인 서식(px 글자 크기·글꼴·색·굵기, 문단 정렬·들여쓰기)은 무시한다.
+   글자 크기는 서식 메뉴로 고른 span.fs만 따른다. 찌꺼기는 원고를 열 때 걷어 냄(app.js cleanJunk) */
+#paper span[style]:not(.fs),#paper font{font-size:inherit!important;font-family:inherit!important;color:inherit!important;font-weight:inherit!important;font-style:inherit!important}   /* 여기 적은 속성은 크롬이 찌꺼기에 다시 적어 넣으므로(보이지는 않음) 꼭 필요한 것만 */
+#paper > div[style]:not(.chap),#paper > p[style]{text-align:inherit!important;text-indent:0!important}
+#paper > .chap[style]{text-align:left!important;text-indent:0!important}
+#paper.indent > div:not(.chap),#paper.indent > p{text-indent:1em!important}
 #paper .chap{font-weight:700;font-size:1.2em;margin:1.4em 0 .7em;text-align:left;text-indent:0;color:var(--accent)}
 #paper .chap:first-child{margin-top:0}
 #paper.tw{padding-bottom:50vh}   /* 쓰는 줄을 가운데에: 마지막 줄도 가운데까지 올라올 자리 */
@@ -685,10 +693,10 @@ button.danger:disabled{opacity:.4}
         <option value="'Gowun Batang',serif" data-w="Gowun Batang" data-wk="고운바탕">고운바탕</option>
         <option value="'Nanum Gothic',sans-serif" data-w="NanumGothic" data-wk="나눔고딕">나눔고딕</option>
       </select></label>
-    <label class="pop-row">글자 크기 <span class="lh-wrap"><input id="fsize" type="range" min="11" max="30" step="1" value="16"> <span id="fsVal" class="val">16</span></span></label>
+    <div class="pop-row">글자 크기 <span class="step" role="group" aria-label="글자 크기"><button type="button" class="st-b" data-step="fsize:-1" aria-label="글자 작게">−</button><span id="fsVal" class="val" aria-live="polite">16</span><button type="button" class="st-b" data-step="fsize:1" aria-label="글자 크게">+</button><input id="fsize" type="range" min="11" max="30" step="1" value="16" hidden></span></div>
     <div class="pop-row" id="fsTargetRow" hidden><span class="seg" role="group" aria-label="크기를 바꿀 곳"><button id="fsTSel" class="seg-b on">고른 부분<span id="fsSelN"></span></button><button id="fsTAll" class="seg-b">원고 전체</button></span><button id="selSizeReset" class="ghost">원래대로</button></div>
     <div class="pop-row sel-note" id="fsNote">글을 끌어서 고른 뒤 이 메뉴를 열면 고른 부분만 바뀝니다</div>
-    <label class="pop-row">줄간격 <span class="lh-wrap"><input id="lh" type="range" min="1.3" max="3" step="0.05" value="1.9"> <span id="lhVal">1.9</span></span></label>
+    <div class="pop-row">줄간격 <span class="step" role="group" aria-label="줄간격"><button type="button" class="st-b" data-step="lh:-0.1" aria-label="줄간격 좁게">−</button><span id="lhVal" class="val" aria-live="polite">1.9</span><button type="button" class="st-b" data-step="lh:0.1" aria-label="줄간격 넓게">+</button><input id="lh" type="range" min="1.3" max="3" step="0.05" value="1.9" hidden></span></div>
     <label class="pop-row">첫 줄 들여쓰기 <input id="indent" type="checkbox" checked></label>
     <label class="pop-row" title="글을 치는 줄이 늘 화면 가운데에 머뭅니다">쓰는 줄을 화면 가운데에 <input id="tw" type="checkbox" checked></label>
   </div>
