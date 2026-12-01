@@ -104,8 +104,7 @@ $('#boltSw').onclick = () => {
   else if(st === 'short') prefs.len = 'para';
   else { prefs.bolt = false; prefs.len = 'short'; stopGen(); hideSug(); }
   savePrefs(); renderBoltSw();
-  const D = kindNow();
-  if(prefs.bolt) toast(prefs.len === 'para' ? 'blocks · 번개 한 번에 ' + D.tipP : 'block · 번개 한 번에 ' + D.tipS, 2000);
+  if(prefs.bolt) toast(prefs.len === 'para' ? 'blocks' : 'block', 1500);
 };
 renderBoltSw();
 document.querySelectorAll('[data-tier]').forEach(b => { b.onclick = () => { prefs.tier = b.dataset.tier; savePrefs(); renderPrefs(); }; });
