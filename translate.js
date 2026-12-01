@@ -875,7 +875,7 @@ async function openSaved(id){
   if(reader.hidden) return;
   if(!rec){
     doc.innerHTML = '<p class="rd-wait"></p>';
-    doc.firstChild.textContent = err && err.code === 'network' ? '인터넷에 연결된 뒤 드라이브에서 받을 수 있습니다.' : err && err.code === 'auth' ? '드라이브 연결이 만료되었습니다. 원고 목록 아래 「다시 연결」을 누른 뒤 다시 열어 주세요.' : '이 책의 번역 기록을 찾지 못했습니다.';
+    doc.firstChild.textContent = err && err.code === 'network' ? '인터넷에 연결된 뒤 드라이브에서 받을 수 있습니다.' : err && err.code === 'auth' ? '드라이브 연결이 만료되었습니다. 원고 메뉴의 동기화 단추를 눌러 다시 연결한 뒤 다시 열어 주세요.' : '이 책의 번역 기록을 찾지 못했습니다.';
     return;
   }
   const m = await L.meta(id);

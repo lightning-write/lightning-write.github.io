@@ -174,9 +174,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #outline li button:hover{background:var(--hover)}
 #outline .empty,.hint{color:var(--muted);font-size:12px;line-height:1.6;padding:2px 8px}
 .hint{margin:6px 0 0}
-#syncBox{margin-top:auto;border-top:1px solid var(--line);padding:10px 8px 0;display:flex;flex-direction:column;gap:8px}
-.syncBtns{display:flex;gap:2px;align-items:center}
-.syncBtns #setBtn{margin-left:auto}
+.side-set{margin-left:-6px}   /* 원고 창 왼쪽 위 설정(톱니): 아이콘 선을 원고 제목 줄에 맞춤 */
 .drv-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 #driveOffBtn.arm{color:#fff;background:var(--warn)}
 .set-install{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
@@ -776,7 +774,7 @@ button.danger:disabled{opacity:.4}
   <div id="body">
     <aside id="side" aria-label="원고 목록과 목차">
       <section>
-        <div class="side-head"><h2>원고</h2><span class="side-btns"><button id="trashToggle" class="icon sm" title="휴지통" aria-label="휴지통" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button><button id="newBtn" class="primary">+ 새 원고</button></span></div>
+        <div class="side-head"><button id="setBtn" class="icon sm side-set" data-tip="설정" data-tip-d="lightning(Gemini 키·모델·번개 속도), 구글 드라이브 연결, 이 기기 초기화" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><span class="side-btns"><button id="trashToggle" class="icon sm" title="휴지통" aria-label="휴지통" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button><button id="newBtn" class="primary">+ 새 원고</button></span></div>
         <ul id="msList"><li class="hint">불러오는 중…</li></ul>
         <div id="trashPanel" hidden>
           <ul id="trashList"></ul>
@@ -788,11 +786,6 @@ button.danger:disabled{opacity:.4}
         <div class="side-head"><button id="olToggle" class="side-tg" type="button" aria-expanded="false" aria-controls="outline"><h2>장면</h2><span id="olCount" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
         <ul id="outline" hidden></ul>
       </section>
-      <div id="syncBox">
-        <div class="syncBtns">
-          <button id="setBtn" class="icon sm" data-tip="설정" data-tip-d="lightning(Gemini 키·모델·번개 속도), 구글 드라이브 연결, 이 기기 초기화" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-        </div>
-      </div>
     </aside>
     <div id="backdrop"></div>
     <main id="scroll">

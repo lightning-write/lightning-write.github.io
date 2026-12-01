@@ -193,7 +193,7 @@ async function generateJson(prompt, opt){
 }
 function errorText(e){
   const c = e && e.code;
-  if(c === 'no_key') return 'AI 키가 아직 없습니다. 원고 목록 아래 톱니바퀴(설정) → lightning에서 Gemini API 키를 넣어 주세요.';
+  if(c === 'no_key') return 'AI 키가 아직 없습니다. 원고 창 왼쪽 위 톱니바퀴(설정) → lightning에서 Gemini API 키를 넣어 주세요.';
   if(c === 'no_model') return '모델을 아직 고르지 않았습니다. 설정(톱니바퀴) → lightning에서 모델을 골라 주세요.';
   if(c === 'auth') return 'AI 키가 맞지 않거나 쓸 수 없습니다. 설정(톱니바퀴) → lightning에서 키를 확인해 주세요.';
   if(c === 'rate_limited'){ const lite = e.model && /flash-lite/.test(e.model); return '무료 사용량 한도에 닿았습니다' + (e.model ? ' (' + e.model + ')' : '') + '. 분당 한도면 1분쯤 뒤에, 하루 한도면 한국 시간 오후 5시쯤 새로 채워집니다.' + (lite ? ' Flash-Lite는 이미 하루 한도가 가장 넉넉한 모델입니다.' : ' 설정(톱니바퀴) → lightning에서 하루 한도가 넉넉한 Flash-Lite 모델로 바꿔 보세요.'); }

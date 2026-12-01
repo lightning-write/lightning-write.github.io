@@ -285,7 +285,7 @@ async function open(m){
     else { const f = await rdFile(m.id); if(f) await window.__books.readFile(f, m.title || m.name, {libId: m.id}); }
   }catch(e){
     $('#toast').hidden = true;
-    toast(e && e.code === 'nofile' ? '이 문서의 파일이 이 기기에 없습니다. 파일을 다시 열어 주세요.' : e && e.code === 'network' ? '인터넷에 연결된 뒤 드라이브에서 받을 수 있습니다.' : e && e.code === 'auth' ? '드라이브 연결이 만료되었습니다. 원고 목록 아래 「다시 연결」을 누른 뒤 열어 주세요.' : '열지 못했습니다.', 7000);
+    toast(e && e.code === 'nofile' ? '이 문서의 파일이 이 기기에 없습니다. 파일을 다시 열어 주세요.' : e && e.code === 'network' ? '인터넷에 연결된 뒤 드라이브에서 받을 수 있습니다.' : e && e.code === 'auth' ? '드라이브 연결이 만료되었습니다. 원고 메뉴의 동기화 단추를 눌러 다시 연결한 뒤 열어 주세요.' : '열지 못했습니다.', 7000);
   }
 }
 function row(m){
