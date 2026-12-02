@@ -408,7 +408,7 @@ $('#scroll').addEventListener('scroll', () => {
   if(Math.abs(t - fabTop) > 4 || t <= 40) fabTop = t;
 }, {passive: true});
 
-function drawer(on){ if(on) alignSide(); app.classList.toggle('drawer', on); }
+function drawer(on){ if(on){ alignSide(); parkCaret(); } app.classList.toggle('drawer', on); }
 /* 좁은 화면에서 원고 창(서랍)을 열면 톱니·새 원고 줄이 메뉴 줄과 같은 높이·같은 줄에 오게: 메뉴 줄 자리를 재어 서랍에 넘긴다.
    메뉴가 숨어 있으면(집중 모드) 원래대로 */
 function alignSide(){
@@ -492,11 +492,11 @@ if(window.ResizeObserver) new ResizeObserver(() => document.documentElement.styl
 /* 새 원고: 글 종류를 먼저 고른다(소설·시나리오·개요·메일·산문). 고른 종류는 원고의 lt.kind로 남는다 */
 const newDlg = $('#newDlg');
 const closeNew = () => { newDlg.hidden = true; };
-$('#newBtn').onclick = () => { closePops(); newDlg.hidden = false; const f = newDlg.querySelector('[data-kind="novel"]'); if(f && !narrow()) f.focus(); };
+$('#newBtn').onclick = () => { closePops(); parkCaret(); newDlg.hidden = false; const f = newDlg.querySelector('[data-kind="novel"]'); if(f && !narrow()) f.focus(); };
 newDlg.querySelectorAll('[data-kind]').forEach(b => { b.onclick = async () => { closeNew(); await newMs('', '', b.dataset.kind); if(narrow()) drawer(false); }; });
 $('#newClose').onclick = closeNew;
 newDlg.addEventListener('click', e => { if(e.target === newDlg) closeNew(); });
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && !newDlg.hidden){ closeNew(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !newDlg.hidden){ closeNew(); unparkCaret(newDlg); e.stopPropagation(); } }, true);
 
 /* 찾기·바꾸기는 작가가 빼기로 함(2026-12-02). Ctrl+F는 브라우저 찾기로 */
 
@@ -505,8 +505,8 @@ document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
   if(mod && e.key.toLowerCase() === 's'){ e.preventDefault(); flush().then(() => Drive.soon(0)); }
   else if(e.key === 'Escape'){
-    if(openPop) closePops();
-    else if(app.classList.contains('drawer')) drawer(false);
+    if(openPop){ const p = openPop; closePops(); unparkCaret(p); }
+    else if(app.classList.contains('drawer')){ drawer(false); unparkCaret($('#side')); }
     else setFocus(!prefs.focus);
   }
 });
@@ -805,6 +805,51 @@ const curFont = () => $('#font').selectedOptions[0];
 const hwpxBlob = () => Hangul.writeHwpx(paragraphs(paper), {font: curFont().dataset.wk, pt: Math.round(prefs.fs * 0.75 * 2) / 2, lh: prefs.lh, indent: prefs.indent, ls: prefs.ls, wrap: prefs.wrap, title: titleVal()}, HWPX_T);
 
 /* ---------- 아이콘 메뉴 (서식·불러오기·저장) ---------- */
+/* 메뉴·창에 들어가면 본문 커서를 거둔다 (작가 제보 2026-12-02 「본문에 커서가 있는 상태에서 메뉴로 들어가면 커서가 그대로 있어」).
+   도구 단추는 본문의 고른 부분을 지키려고 누를 때 포커스를 가져가지 않으므로(#tools mousedown), 메뉴·시트·서랍을 열 때 여기서 직접 뺀다.
+   그래야 깜빡이는 커서와 휴대폰 자판이 사라지고, 메뉴가 열린 채 친 글자가 뒤의 본문에 들어가지 않는다.
+   고른 부분은 문서에 그대로 남으므로(서식의 '고른 부분' 크기, build의 고른 부분) 그대로 쓰고, Esc로 닫으면 커서를 그 자리로 돌려준다 */
+let parked = null, leftEd = null;
+const isEditor = el => !!el && (el === paper || paper.contains(el) || el.id === 'title');
+const isTyping = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+function caretSpot(el){
+  if(el.id === 'title') return {el, s: el.selectionStart, e: el.selectionEnd, at: Date.now()};
+  const s = getSelection(), r = s.rangeCount ? s.getRangeAt(0) : null;
+  return {el: paper, r: r && paper.contains(r.commonAncestorContainer) ? r.cloneRange() : null, at: Date.now()};
+}
+/* 단추에 따라(아래 표시줄의 글 종류, 원고 목록의 단추) 누르는 순간 브라우저가 먼저 본문에서 포커스를 빼므로, 방금 빠진 자리도 받아 둔다 */
+document.addEventListener('focusout', e => { if(isEditor(e.target)) leftEd = caretSpot(e.target); });
+document.addEventListener('focusin', e => { if(isEditor(e.target)) parked = leftEd = null; });   // 작가가 스스로 본문·제목으로 돌아오면 맡아 둔 자리는 버린다
+function parkCaret(){
+  const ae = document.activeElement;
+  if(isEditor(ae)){ parked = caretSpot(ae); ae.blur(); }
+  else if(!parked && leftEd && Date.now() - leftEd.at < 1000) parked = leftEd;
+  leftEd = null;
+}
+const overlayOpen = () => !!(openPop || app.classList.contains('drawer') || !newDlg.hidden || document.querySelector('.sheet:not([hidden])'));
+/* Esc로 닫을 때만 부른다(누르거나 「닫기」로 닫을 때는 휴대폰 자판이 다시 올라오지 않게 그대로 둔다).
+   from: 방금 닫은 메뉴·창. 아직 다른 메뉴·창(서랍 위의 새 원고 창 등)이 열려 있으면 마지막 것을 닫을 때까지 기다리고,
+   그사이 작가가 다른 입력 칸으로 옮겨 갔으면 건드리지 않는다 */
+function unparkCaret(from){
+  const p = parked;
+  if(!p) return;
+  if(overlayOpen()) return;
+  parked = null;
+  if(!p.el.isConnected || p.el.closest('[hidden]')) return;
+  const ae = document.activeElement;
+  if(isTyping(ae) && !(from && from.contains(ae))) return;
+  let r = p.r;
+  if(from && from.id === 'fmtPop' && fsRange){   // 고른 부분 크기를 바꾸면 글이 span으로 감싸이므로, 서식 메뉴가 따라간 범위로
+    const fr = fsSpans ? fsRangeOf(fsSpans) : fsRange;
+    if(fr && paper.contains(fr.startContainer) && paper.contains(fr.endContainer)) r = fr;
+  }
+  if(p.el === paper){
+    if(!r || !paper.contains(r.startContainer) || !paper.contains(r.endContainer)) return;   // 그사이 원고가 바뀌었으면(다른 원고·불러오기) 엉뚱한 자리로 보내지 않는다
+    paper.focus({preventScroll: true});
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  } else { p.el.focus({preventScroll: true}); try{ p.el.setSelectionRange(p.s, p.e); }catch(e){} }
+}
+
 let openPop = null;
 function closePops(){
   if(!openPop) return;
@@ -812,11 +857,8 @@ function closePops(){
   const b = document.querySelector('[data-pop="' + openPop.id + '"]'); if(b) b.setAttribute('aria-expanded', 'false');
   openPop = null;
 }
-function togglePop(btn){
-  const pop = document.getElementById(btn.dataset.pop);
-  if(openPop === pop){ closePops(); return; }
-  closePops();
-  pop.hidden = false; openPop = pop; btn.setAttribute('aria-expanded', 'true');
+function placePop(pop){
+  const btn = document.querySelector('[data-pop="' + pop.id + '"]'); if(!btn) return;
   const r = btn.getBoundingClientRect();
   if(btn.dataset.up){   // 아래쪽 표시줄의 단추: 위로 펼친다
     pop.style.top = 'auto'; pop.style.bottom = Math.round(innerHeight - r.top + 6) + 'px';
@@ -826,10 +868,25 @@ function togglePop(btn){
   pop.style.top = Math.round(r.bottom + 6) + 'px';
   pop.style.left = Math.round(Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))) + 'px';
 }
+function togglePop(btn){
+  const pop = document.getElementById(btn.dataset.pop);
+  if(openPop === pop){ closePops(); return; }
+  closePops();
+  parkCaret();
+  pop.hidden = false; openPop = pop; btn.setAttribute('aria-expanded', 'true');
+  placePop(pop);
+}
 document.querySelectorAll('[data-pop]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); togglePop(b); }));
 document.addEventListener('click', e => { if(openPop && !e.target.closest('.pop')) closePops(); });
 document.querySelectorAll('.pop.menu').forEach(m => m.addEventListener('click', e => { if(e.target.closest('.mi')) setTimeout(closePops, 0); }));
-window.addEventListener('resize', closePops);
+/* 창 폭이 바뀌면(화면 돌림·창 크기) 닫고, 높이만 바뀌면(커서를 거두어 휴대폰 자판이 내려갈 때 등) 열린 메뉴를 제자리에 다시 붙인다 */
+let popW = innerWidth;
+const popResize = () => {
+  if(innerWidth !== popW){ popW = innerWidth; closePops(); return; }
+  if(openPop) placePop(openPop);
+};
+window.addEventListener('resize', popResize);
+if(window.visualViewport) visualViewport.addEventListener('resize', popResize);
 const closeMenu = closePops;
 
 /* ---------- 글자 크기: 슬라이더 하나 ----------
@@ -1567,7 +1624,7 @@ $('#installBtn').onclick = async () => { if(!installEvt) return; installEvt.prom
 window.addEventListener('appinstalled', () => { $('#installRow').hidden = true; });
 
 /* ---------- 시작 ---------- */
-window.__wongo = {newMs, parasToHtml, download, saveTo, driveReady, fileBase, titleVal, setSave, importErrors, paragraphs, DB, Drive, flush, cur: () => cur, onEdit, notice, toast, outline, refreshList, prefs, savePrefs, narrow, closePops, chapRe, sceneRe, numRe, saveLt, mergeLt};
+window.__wongo = {newMs, parasToHtml, download, saveTo, driveReady, fileBase, titleVal, setSave, importErrors, paragraphs, DB, Drive, flush, cur: () => cur, onEdit, notice, toast, outline, refreshList, prefs, savePrefs, narrow, closePops, parkCaret, unparkCaret, chapRe, sceneRe, numRe, saveLt, mergeLt};
 (async function boot(){
   applyPrefs();
   if(narrow()) drawer(false);

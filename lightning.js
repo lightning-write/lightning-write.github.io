@@ -561,7 +561,7 @@ document.addEventListener('keydown', e => {
     if(gen){ e.preventDefault(); e.stopPropagation(); stopGen(); return; }
     if(!$('#sug').hidden && lastSug){ e.preventDefault(); e.stopPropagation(); dropSug(true); return; }
     const id = sheetOpen();
-    if(id){ e.preventDefault(); e.stopPropagation(); closeSheet(id); return; }
+    if(id){ e.preventDefault(); e.stopPropagation(); closeSheet(id); W.unparkCaret($('#' + id)); return; }
   }
   if(gen && paper.contains(document.activeElement) && !e.ctrlKey && !e.metaKey && e.key.length === 1) e.preventDefault();
 }, true);
@@ -569,7 +569,7 @@ $('#boltBtn').addEventListener('pointerdown', e => e.preventDefault());
 $('#boltBtn').onclick = () => { if(gen) stopGen(); else bolt(); };
 
 /* ================= 시트 열고 닫기 ================= */
-function openSheet(id){ W.closePops(); for(const x of SHEETS) if(x !== id) $('#' + x).hidden = true; hideSug(); $('#' + id).hidden = false; if(narrow()) app.classList.remove('drawer'); }
+function openSheet(id){ W.closePops(); W.parkCaret(); for(const x of SHEETS) if(x !== id) $('#' + x).hidden = true; hideSug(); $('#' + id).hidden = false; if(narrow()) app.classList.remove('drawer'); }
 const app = $('#app');
 function closeSheet(id){
   $('#' + id).hidden = true;
