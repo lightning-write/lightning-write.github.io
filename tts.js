@@ -101,6 +101,7 @@ async function getStyle(v){
 const EMOJI = /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}]+/gu;
 const REPL = {'–': '-', '‑': '-', '—': '-', '_': ' ', '“': '"', '”': '"', '‘': "'", '’': "'", '´': "'", '`': "'", '[': ' ', ']': ' ', '|': ' ', '/': ' ', '#': ' ', '→': ' ', '←': ' '};
 function prep(text, idx){
+  text = text.replace(/⋯+/g, '…').replace(/·/g, ' ');   // 가운데 말줄임표는 말줄임표(→ ...)로 읽어 쉬고, 가운뎃점은 띄어 읽는다(모델이 모르는 글자라 빠지면 낱말이 붙음)
   text = text.normalize('NFKD').replace(EMOJI, '');
   for(const [k, v] of Object.entries(REPL)) text = text.replaceAll(k, v);
   text = text.replace(/[♥☆♡©\\]/g, '');
@@ -118,7 +119,7 @@ function chunkText(text, maxLen){
   const out = [];
   for(let para of text.trim().split(/\n\s*\n+/).filter(p => p.trim())){
     para = para.trim();
-    const sentences = para.split(/(?<!Mr\.|Mrs\.|Ms\.|Dr\.|Prof\.|Sr\.|Jr\.|Ph\.D\.|etc\.|e\.g\.|i\.e\.|vs\.|Inc\.|Ltd\.|Co\.|Corp\.|St\.|Ave\.|Blvd\.)(?<!\b[A-Z]\.)(?<=[.!?])\s+/);
+    const sentences = para.split(/(?<!Mr\.|Mrs\.|Ms\.|Dr\.|Prof\.|Sr\.|Jr\.|Ph\.D\.|etc\.|e\.g\.|i\.e\.|vs\.|Inc\.|Ltd\.|Co\.|Corp\.|St\.|Ave\.|Blvd\.)(?<!\b[A-Z]\.)(?<=[.!?⋯])\s+/);   // ⋯⋯로 끝난 문장에서도 나눈다(전에 쓰던 ......와 같게)
     let cur = '';
     for(const s of sentences){
       if(cur.length + s.length + 1 <= maxLen) cur += (cur ? ' ' : '') + s;
@@ -217,7 +218,7 @@ const idelMany = (s, keys) => tx(s, 'readwrite', st => { keys.forEach(k => st.de
 
 /* ================= 장 나누기와 만들 차례(plan) ================= */
 const textOf = p => p.runs.map(r => r.t).join('');
-const isChapP = (p, t) => !!p.chap || (W.chapRe.test(t) && t.length <= 30 && !/[.?!。…”"’'」』]$/.test(t));
+const isChapP = (p, t) => !!p.chap || (W.chapRe.test(t) && t.length <= 30 && !/[.?!。…⋯”"’'」』]$/.test(t));
 const charsOf = items => items.reduce((a, x) => a + (x.t ? x.t.length : 0), 0);
 const trimSeps = items => { while(items.length && items[0].kind === 'sep') items.shift(); while(items.length && items[items.length - 1].kind === 'sep') items.pop(); return items; };
 /* 장 제목(장으로 표시했거나 「제1장」 꼴)마다 한 장. 장 제목이 없는 원고는 한 덩어리, 2만 자 넘으면 문단 경계에서 1만 5천 자 안팎의 구간으로 */

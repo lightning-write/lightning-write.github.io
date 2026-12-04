@@ -371,6 +371,14 @@ function fitQuotes(text, before){
   }
   return out;
 }
+/* AI가 쓴 말줄임표(…, ..., ……)를 원고가 쓰는 가운데 말줄임표에 맞춘다. 원고에 ⋯가 없으면 그대로.
+   원고에서 ⋯⋯(점 여섯)를 주로 쓰면 ⋯⋯로, ⋯ 하나를 주로 쓰면 ⋯로. AI가 이미 ⋯로 쓴 것은 건드리지 않는다 */
+function dotStyle(text){
+  const runs = String(text || '').match(/⋯+/g) || [];
+  if(!runs.length) return '';
+  return runs.filter(x => x.length >= 2).length * 2 >= runs.length ? '⋯⋯' : '⋯';
+}
+const fitDots = (text, unit) => !unit ? text : String(text).replace(/(?:[…⋯]|\.{2,})+/g, m => /^⋯+$/.test(m) ? m : unit);
 const keyOf = before => norm(before).slice(-150);
 function keepVisible(el){
   const rc = el.getBoundingClientRect(), box = scroller.getBoundingClientRect();
@@ -412,6 +420,7 @@ async function bolt(){
   if(LINE){ c.mid = false; c.newPara = true; }
   const key = keyOf(c.before);
   const prompt = boltPrompt(c, pickFrags(lt), rejected.get(key) || [], prefs.len);
+  const dots = dotStyle(paper.textContent);
 
   const span = document.createElement('span'); span.className = 'lt-new lt-live wait';
   const tail = document.createTextNode(' ');
@@ -423,7 +432,7 @@ async function bolt(){
   const prevChar = c.head.slice(-1);
   let lead = null;
   const put = t => {
-    const s = fitQuotes(cleanGen(t, LINE), c.before); if(!s) return;
+    const s = fitDots(fitQuotes(cleanGen(t, LINE), c.before), dots); if(!s) return;
     if(LINE){
       const lines = s.replace(/\n+$/, '').split('\n');
       while(spans.length < lines.length){
@@ -433,7 +442,7 @@ async function bolt(){
       lines.forEach((ln, i) => { spans[i].textContent = ln; });
       span.classList.remove('wait'); return;
     }
-    if(lead === null) lead = prevChar && !/\s/.test(prevChar) && !/^[.,!?…·:;)\]}'"”’」』〉》~]/.test(s) ? ' ' : '';
+    if(lead === null) lead = prevChar && !/\s/.test(prevChar) && !/^[.,!?…⋯·:;)\]}'"”’」』〉》~]/.test(s) ? ' ' : '';
     span.classList.remove('wait'); span.textContent = lead + s;
   };
   const ctl = new AbortController();
@@ -518,22 +527,28 @@ async function commitIme(){
   paper.focus({preventScroll: true}); composing = false;
   if(rg && paper.contains(rg.endContainer)){ sel.removeAllRanges(); sel.addRange(rg); }
 }
-/* ================= 따옴표·꺾쇠 자동 바꿈 =================
-   " → “ ” , ' → ‘ ’ , <제목> → 〈제목〉 , <<제목>> → 《제목》 (직접 칠 때만. 붙여넣기·불러온 글은 건드리지 않는다) */
+/* ================= 문장 부호 자동 바꿈 =================
+   " → “ ” , ' → ‘ ’ , <제목> → 〈제목〉 , <<제목>> → 《제목》,
+   ... → ⋯ (점 여섯 개는 ⋯⋯) , '' → · (직접 칠 때만. 붙여넣기·불러온 글은 건드리지 않는다).
+   휴대폰 입력기가 ' 대신 ‘ ’를, ... 대신 …를 넣어도 같게 바꾼다 */
+const SQ = '\'‘’';
+let typoBusy = false;
 function typoAt(ch){
-  if(!prefs.smartq || gen || !ch || !'"\'>'.includes(ch)) return;
+  if(!prefs.smartq || gen || typoBusy || !ch || !'"\'‘’>.…'.includes(ch)) return;
   const sel = getSelection(); if(!sel.rangeCount || !sel.isCollapsed) return;
   const node = sel.anchorNode, off = sel.anchorOffset;
   if(!node || node.nodeType !== 3 || !paper.contains(node) || node.data[off - 1] !== ch) return;
-  const before = node.data.slice(0, off - 1);
+  const before = node.data.slice(0, off - 1), prev = before.slice(-1);
   let from = off - 1, rep = null;
-  if(ch === '>'){
+  if(ch === '.'){ if(before.endsWith('..')){ from = off - 3; rep = '⋯'; } }
+  else if(ch === '…') rep = '⋯';
+  else if(SQ.includes(ch) && prev && SQ.includes(prev)){ from = off - 2; rep = '·'; }   // 작은따옴표 두 번 = 가운뎃점
+  else if(ch === '>'){
     const t = before + '>';
     let m = /<<([^<>]+)>>$/.exec(t);
     if(m){ from = m.index; rep = '《' + m[1] + '》'; }
     else if((m = /(^|[^<])<([^<>]+)>$/.exec(t))){ from = m.index + m[1].length; rep = '〈' + m[2] + '〉'; }
-  } else {
-    const prev = before.slice(-1);
+  } else if(ch === '"' || ch === '\''){
     let open = !prev || /[\s(\[{“‘「『〈《—–-]/.test(prev);
     if(!open){
       const blk = blockOf(node), r = document.createRange();
@@ -545,7 +560,8 @@ function typoAt(ch){
   if(!rep) return;
   const r = document.createRange(); r.setStart(node, from); r.setEnd(node, off);
   sel.removeAllRanges(); sel.addRange(r);
-  document.execCommand('insertText', false, rep);
+  typoBusy = true;   // 바꿔 넣은 글자가 다시 이 함수로 들어오지 않게
+  try{ document.execCommand('insertText', false, rep); } finally { typoBusy = false; }
 }
 paper.addEventListener('input', e => { if(e.inputType === 'insertText' && !e.isComposing && e.data && e.data.length === 1) typoAt(e.data); });
 paper.addEventListener('compositionend', () => setTimeout(() => { const s = getSelection(), n = s.rangeCount && s.anchorNode; if(n && n.nodeType === 3 && s.isCollapsed) typoAt(n.data[s.anchorOffset - 1]); }, 0));
@@ -701,6 +717,8 @@ async function runTidy(){
     if(tidy !== t) return;
     const p = parseResp(res.text, t.n);
     if(!p.hits){ $('#tidyErr').textContent = '답의 형식을 알아보지 못했습니다. 원고는 그대로입니다. 「다시 정리」를 눌러 주세요.'; $('#tidyFoot').hidden = false; return; }
+    const dots = dotStyle(paper.textContent);   // 말줄임표 모양만 바뀐 문장은 고친 문장으로 치지 않게
+    if(dots){ for(const op of Object.values(p.ops)) if(op.k === 'edit') op.t = fitDots(op.t, dots); p.ins.forEach(x => { x.t = fitDots(x.t, dots); }); }
     const all = {}; t.paras.forEach(pa => pa.sents.forEach(s => { all[s.n] = s.t; }));
     let missing = 0;
     for(let n = 1; n <= t.n; n++){ const op = p.ops[n]; if(!op) missing++; else if(op.k === 'edit' && norm(op.t) === norm(all[n])) p.ops[n] = {k: 'same'}; }
@@ -1828,5 +1846,5 @@ document.querySelectorAll('#modePop [data-mode]').forEach(b => { b.onclick = () 
 try{ document.execCommand('defaultParagraphSeparator', false, 'div'); }catch(e){}
 renderKind();
 loadLt();
-window.__lightning = {typoAt, fitQuotes, quoteStyle, splitSents, parseResp, cdiff, computeRange, stNorm, ctMerge, pickFrags, boltPrompt, tidyPrompt, stormPrompt, prefs, kindId, KIND, setKindForTest: k => { lt.kind = k; renderKind(); }};
+window.__lightning = {typoAt, fitQuotes, quoteStyle, fitDots, dotStyle, splitSents, parseResp, cdiff, computeRange, stNorm, ctMerge, pickFrags, boltPrompt, tidyPrompt, stormPrompt, prefs, kindId, KIND, setKindForTest: k => { lt.kind = k; renderKind(); }};
 })();

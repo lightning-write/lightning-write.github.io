@@ -119,7 +119,7 @@ function subsetTtf(F, used){
 }
 
 /* ---------- 줄 나누기 ---------- */
-const NO_START = new Set([...'.,!?;:)]}>»」』】〕〉》）］｝、。，．！？：；…‥·%’”ㆍ~～']);
+const NO_START = new Set([...'.,!?;:)]}>»」』】〕〉》）］｝、。，．！？：；…⋯‥·%’”ㆍ~～']);
 const NO_END = new Set([...'([{<«「『【〔〈《（［｛‘“']);
 const isWordCh = c => /[A-Za-z0-9À-ɏ'’\-]/.test(c);
 /* runs → 글자 목록 [{c, g, w, st}] */
@@ -215,7 +215,7 @@ async function make(paras, opt){
   }
   const paraText = p => p.runs.map(r => r.t).join('');
   const isSep = t => !!t.trim() && opt.sceneRe && opt.sceneRe.test(t);
-  const isChap = p => { if(p.chap) return true; const t = paraText(p).trim(); return !!opt.chapRe && opt.chapRe.test(t) && t.length <= 30 && !/[.?!。…”"’'」』]$/.test(t); };
+  const isChap = p => { if(p.chap) return true; const t = paraText(p).trim(); return !!opt.chapRe && opt.chapRe.test(t) && t.length <= 30 && !/[.?!。…⋯”"’'」』]$/.test(t); };
   // 제목(원고 첫 줄과 다를 때만)
   const firstText = (paras.find(p => paraText(p).trim()) ? paraText(paras.find(p => paraText(p).trim())).trim() : '');
   if(opt.title && opt.title.replace(/\s/g, '') !== firstText.replace(/\s/g, '')){

@@ -18,7 +18,7 @@ const paraText = p => p.runs.map(r => r.t).join('');
 const sceneRe = W.sceneRe;
 const isSep = t => !!t.trim() && sceneRe.test(t);
 /* 장 제목: 편집기에서 장으로 표시했거나, '제1장 …'·'1. …'처럼 시작하는 짧은 줄(문장으로 끝나지 않는 것) */
-const isChap = p => { if(p.chap) return true; const t = paraText(p).trim(); return W.chapRe.test(t) && t.length <= 30 && !/[.?!。…”"’'」』]$/.test(t); };
+const isChap = p => { if(p.chap) return true; const t = paraText(p).trim(); return W.chapRe.test(t) && t.length <= 30 && !/[.?!。…⋯”"’'」』]$/.test(t); };
 
 /* ================= 문서 읽기: 파일 → 문단 모델 [{runs:[{t,b,i}], chap}] ================= */
 const ERR = Object.assign({}, W.importErrors, {
@@ -424,7 +424,7 @@ function wordNum(t){   // 'TWENTY-ONE' → 21, 'Chapter Three' → 3
 }
 const spaced = s => String(s).replace(/[\s\u00a0\u2000-\u200b\u3000]+/g, ' ').trim();
 const RULE_LINE = /^[\s_\-\u2010-\u2015~=·•.]{3,}$/;   // 글자 없이 줄표·밑줄만
-const openEnd = s => !/[.!?…:;"”’'»」』)\]\-\u2010-\u2015。！？]$/.test(s);   // 문장이 맺어지지 않은 채 끝남
+const openEnd = s => !/[.!?…⋯:;"”’'»」』)\]\-\u2010-\u2015。！？]$/.test(s);   // 문장이 맺어지지 않은 채 끝남
 const LOWER = /^\p{Ll}/u;
 const HEADER_RE = /^(\D{1,60}?)[\s|·•:,\-\u2010-\u2015]*(\d{1,4})$|^(\d{1,4})[\s|·•:,\-\u2010-\u2015]*(\D{1,60})$/;
 const NOT_HEADER = /^(chapter|part|book|section|volume|vol|page|day|week|month|year|room|act|scene|letter|step|level|no|number|track|episode)\b/;
@@ -712,7 +712,7 @@ async function epubBook(f){
     // 차례 없이 파일·CSS로 짐작한 장: 제목 태그로 장이 나뉘는 책은 그것만 쓰고(파일 경계가 장 중간일 수 있다),
     // 아니면 장 첫 문단이 짧고 문장 같지 않으면(끝에 마침표·따옴표 없음) 장 제목으로
     if(out.some(p => p.chap)) out.forEach(p => { delete p.k; });
-    else out.forEach(p => { if(!p.k || p.sep) return; const t = paraText(p).trim(); if(t.length <= 50 && !/[.!?,;:…”"’)\]]$/.test(t) && !/^[“"‘'(\[]/.test(t)) p.h = 1; });
+    else out.forEach(p => { if(!p.k || p.sep) return; const t = paraText(p).trim(); if(t.length <= 50 && !/[.!?,;:…⋯”"’)\]]$/.test(t) && !/^[“"‘'(\[]/.test(t)) p.h = 1; });
   }
   // 차례 이름과 글이 같은 짧은 문단(제목 태그가 아닌 장 제목, 「CHAPTER I.」 + 「Down the Rabbit-Hole」처럼 둘로 나뉜 것도)은 h
   const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
