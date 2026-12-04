@@ -192,6 +192,47 @@ function setContent(html, title){
   stats(); outline();
   document.dispatchEvent(new Event('wongo:open'));
 }
+/* 본문을 다시 그릴 때 커서 자리 지키기: 문단 번호·문단 글·문단 안 글자 위치로 적어 두었다가,
+   같은 글의 문단(가장 가까운 것)이 있으면 그 문단으로, 없으면 같은 번호 문단으로 돌아간다. 본문에 커서가 없었으면 아무것도 하지 않는다 */
+function caretAt(){
+  const s = getSelection();
+  if(document.activeElement !== paper || !s.rangeCount) return null;
+  const r = s.getRangeAt(0);
+  if(!paper.contains(r.startContainer) || !paper.contains(r.endContainer)) return null;
+  const kids = [...paper.children];
+  const spot = (node, off) => {
+    if(node === paper){ const i = Math.min(off, kids.length - 1); return i < 0 ? null : {i, off: 0, text: kids[i].textContent}; }
+    const i = kids.findIndex(k => k.contains(node));
+    if(i < 0) return null;
+    const pre = document.createRange(); pre.setStart(kids[i], 0); pre.setEnd(node, off);
+    return {i, off: pre.toString().length, text: kids[i].textContent};
+  };
+  const a = spot(r.startContainer, r.startOffset), b = r.collapsed ? a : spot(r.endContainer, r.endOffset);
+  return a && b ? {a, b} : null;
+}
+function caretBack(at){
+  if(!at) return;
+  const kids = [...paper.children];
+  if(!kids.length) return;
+  const block = p => {
+    let best = -1, bd = Infinity;
+    kids.forEach((k, i) => { const d = Math.abs(i - p.i); if(d < bd && k.textContent === p.text){ best = i; bd = d; } });
+    return kids[best < 0 ? Math.min(p.i, kids.length - 1) : best];
+  };
+  const point = (el, off) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n, last = null;
+    while((n = w.nextNode())){ if(off <= n.length) return [n, off]; off -= n.length; last = n; }
+    return last ? [last, last.length] : [el, 0];
+  };
+  const ka = block(at.a), kb = at.b === at.a ? ka : block(at.b);
+  const r = document.createRange();
+  r.setStart(...point(ka, at.a.off));
+  if(at.b === at.a) r.collapse(true);
+  else { try{ r.setEnd(...point(kb, at.b.off)); }catch(e){} if(r.collapsed && at.b !== at.a) r.collapse(true); }
+  if(document.activeElement !== paper) paper.focus({preventScroll: true});
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
 async function openMs(id){
   if(cur && cur.id === id){ if(narrow()) drawer(false); return; }
   await flush();
@@ -379,7 +420,13 @@ async function onRemote(ch){
     notice('지금 열려 있던 원고를 다른 기기에서 휴지통으로 옮겼습니다.');
   } else if(cur && ch.updated.has(cur.id) && !dirty){
     const r = await DB.get(cur.id), top = $('#scroll').scrollTop;
-    if(r){ setContent(r.html, r.title); $('#scroll').scrollTop = top; setSave('saved', '다른 기기의 내용을 받았습니다'); }
+    if(r && r.html === paper.innerHTML){ if(document.activeElement !== $('#title')) $('#title').value = r.title && r.title !== '제목 없는 원고' ? r.title : ''; }
+    else if(r){
+      const at = caretAt();   // 다른 기기에서 고친 본문을 받을 때도 커서는 쓰던 문단·자리에 남긴다(그 문단을 찾아간다)
+      setContent(r.html, r.title); $('#scroll').scrollTop = top;
+      caretBack(at);
+      setSave('saved', '다른 기기의 내용을 받았습니다');
+    }
   }
   if(ch.conflicts.length) notice('「' + ch.conflicts.join('」, 「') + '」을(를) 두 기기에서 따로 고쳐서, 다른 기기의 내용은 「… (다른 기기 사본)」으로 따로 남겼습니다. 필요한 부분을 옮긴 뒤 사본을 지우세요.');
 }
@@ -1217,7 +1264,13 @@ const Drive = (() => {
         await DB.update(id, r => {
           if(!r){ outcome = 'added'; return {id, title: d.title || '', html: d.html || '', chars: d.chars || 0, updatedAt: d.updatedAt || Date.now(), trashed: !!d.trashed, trashedAt: d.trashedAt || null, lt: d.lt || null, dirty: false, fileId: f.id, rev: f.version}; }
           if(r.deleted) return undefined;
-          if(!r.dirty){ outcome = 'updated'; return Object.assign({}, r, {title: d.title, html: d.html, chars: d.chars, updatedAt: d.updatedAt, trashed: !!d.trashed, trashedAt: d.trashedAt || null, lt: d.lt || null, dirty: false, fileId: f.id, rev: f.version}); }
+          if(!r.dirty){
+            // 드라이브가 버전만 몰래 올렸거나(미리보기·색인 — 올리고 한참 뒤에 생김) 라이트닝 자료만 바뀐 것이면 본문은 그대로 둔다.
+            // 전에는 이때도 본문을 통째로 다시 그려, 한참 쉬었다 다시 치면 커서가 맨 위로 가 있었다(작가 제보 2026-12-04)
+            const same = (r.html || '') === (d.html || '') && (r.title || '') === (d.title || '') && !!r.trashed === !!d.trashed;
+            outcome = same ? (JSON.stringify(r.lt || null) === JSON.stringify(d.lt || null) ? null : 'lt') : 'updated';
+            return Object.assign({}, r, {title: d.title, html: d.html, chars: d.chars, updatedAt: same ? Math.max(r.updatedAt || 0, d.updatedAt || 0) : d.updatedAt, trashed: !!d.trashed, trashedAt: d.trashedAt || null, lt: d.lt || null, dirty: false, fileId: f.id, rev: f.version});
+          }
           if(r.html === d.html && r.title === d.title && !!r.trashed === !!d.trashed){ const lt = mergeLt(r.lt, d.lt); return Object.assign({}, r, {lt, dirty: JSON.stringify(lt) !== JSON.stringify(d.lt || null), fileId: f.id, rev: f.version}); }
           // 드라이브가 파일 버전을 몰래 올리는 일이 있어(미리보기·색인), 버전만 다르다고 남의 변경으로 보지 않는다.
           // 드라이브의 내용이 바로 이 기기가 올린 것이면 충돌이 아니다
