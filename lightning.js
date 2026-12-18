@@ -1,6 +1,6 @@
 /* 라이트닝 라이트 — 라이트닝 (앱 안에서 바로 AI를 부른다)
    번개: 커서 자리에서 이어 쓰기 (block 한두 문장 / blocks 한 문단)
-   build: 쓴 데까지 맞춤법·띄어쓰기·군더더기 정리, 메모는 조각함으로 → 바뀐 곳(처음엔 모두 수락)을 보고 수정을 결정
+   build: 쓴 데까지 맞춤법·띄어쓰기·군더더기 정리, 메모는 조각함으로 → 제안마다 반영·그대로·브릭스로를 누르면 바로 본문·조각함에
    bricks: 떠오른 소재를 모아 두는 조각함
    스토밍: 브레인스토밍 → 8페이지즈 개요 → 인물표·연표. 위치 띠.
    자료는 원고 기록의 lt = {frags, mark, storm}에 담겨 드라이브 동기화로 다른 기기에도 간다.
@@ -528,12 +528,12 @@ async function commitIme(){
   if(rg && paper.contains(rg.endContainer)){ sel.removeAllRanges(); sel.addRange(rg); }
 }
 /* ================= 문장 부호 자동 바꿈 =================
-   " → “ ” , ' → ‘ ’ , <제목> → 〈제목〉 , <<제목>> → 《제목》,
+   " → “ ” , ' → ‘ ’ , <제목> → 〈제목〉 , <<제목>> → 《제목》, { } → 『 』,
    ... → ⋯ (점 여섯 개는 ⋯⋯) , ,, → · (직접 칠 때만. 붙여넣기·불러온 글은 건드리지 않는다).
    휴대폰 입력기가 ... 대신 …를 넣어도 같게 바꾼다 */
 let typoBusy = false;
 function typoAt(ch){
-  if(!prefs.smartq || gen || typoBusy || !ch || !'"\'>.…,'.includes(ch)) return;
+  if(!prefs.smartq || gen || typoBusy || !ch || !'"\'>.…,{}'.includes(ch)) return;
   const sel = getSelection(); if(!sel.rangeCount || !sel.isCollapsed) return;
   const node = sel.anchorNode, off = sel.anchorOffset;
   if(!node || node.nodeType !== 3 || !paper.contains(node) || node.data[off - 1] !== ch) return;
@@ -542,6 +542,8 @@ function typoAt(ch){
   if(ch === '.'){ if(before.endsWith('..')){ from = off - 3; rep = '⋯'; } }
   else if(ch === '…') rep = '⋯';
   else if(ch === ','){ if(prev === ','){ from = off - 2; rep = '·'; } }   // 쉼표 두 번 = 가운뎃점
+  else if(ch === '{') rep = '『';   // 중괄호는 글에 쓸 일이 없어 누르는 즉시 겹낫표로
+  else if(ch === '}') rep = '』';
   else if(ch === '>'){
     const t = before + '>';
     let m = /<<([^<>]+)>>$/.exec(t);
@@ -588,7 +590,7 @@ function openSheet(id){ W.closePops(); W.parkCaret(); for(const x of SHEETS) if(
 const app = $('#app');
 function closeSheet(id){
   $('#' + id).hidden = true;
-  if(id === 'tidyDlg' && tidy && tidy.ctl) tidy.ctl.abort();
+  if(id === 'tidyDlg'){ if(tidy && tidy.ctl) tidy.ctl.abort(); finishTidy(); }
   if(id === 'stormDlg' && lt.storm && lt.storm.ctDirty) runReflect();
   if(id === 'aiDlg') aiClosed();
 }
@@ -658,13 +660,13 @@ function tidyPrompt(se, frags){
   L.push((kk === 'novel' ? '소설가' : kk === 'script' ? '시나리오 작가' : kk === 'mail' ? '작성자' : kk === 'essay' ? '필자' : '작가') + '가 생각과 문장을 뒤섞어 빠르게 쓴 ' + kd.thing + '을 정리해 줘. 가장 중요한 것은 작가의 ' + (kk === 'outline' || kk === 'script' ? '형식과 문체' : '문체') + '를 지키는 것이다.', '');
   L.push('1. [원문]의 번호 붙은 문장을 하나씩 판단한다.');
   L.push('- 그대로 둘 문장 → [번호] =');
-  L.push('- 고칠 문장 → [번호] 고친 문장. 오탈자, 맞춤법, 띄어쓰기, 어색한 연결만 고친다. 어휘, 어미, 시제, 시점, 문장 길이, 대사 따옴표 방식은 작가의 것을 따르고 내용은 바꾸지 않는다.' + (kk === 'mail' || kk === 'essay' ? ' 날짜, 금액, 이름, 수치, 존댓말·격식도 바꾸지 않는다.' : kk === 'outline' || kk === 'script' ? ' 번호, 글머리 기호, 들여쓰기, 씬 제목·지문·대사의 형식도 바꾸지 않는다.' : ''));
+  L.push('- 고칠 문장 → [번호] 뒤에 고친 뒤의 문장 전체를 적는다. 오탈자, 맞춤법, 띄어쓰기, 어색한 연결만 고친다. 어휘, 어미, 시제, 시점, 문장 길이, 대사 따옴표 방식은 작가의 것을 따르고 내용은 바꾸지 않는다.' + (kk === 'mail' || kk === 'essay' ? ' 날짜, 금액, 이름, 수치, 존댓말·격식도 바꾸지 않는다.' : kk === 'outline' || kk === 'script' ? ' 번호, 글머리 기호, 들여쓰기, 씬 제목·지문·대사의 형식도 바꾸지 않는다.' : ''));
   L.push('- 겹치거나 군더더기인 문장 → [번호] 삭제');
   if(kk !== 'outline') L.push('- ' + (kk === 'novel' ? '소설 문장' : '본문') + '이 아니라 작가가 스스로에게 남긴 생각이나 메모 → [번호] 메모 | 핵심어, 핵심어');
-  if(frags.length) L.push('- [조각]의 소재가 그 자리에 꼭 맞을 때만 새 문장을 넣는다 → [번호+] {조각번호} 새 문장. 그 번호 문장 바로 뒤에 들어간다. 전체에서 많아야 두 개.');
+  if(frags.length) L.push('- [조각]의 소재가 그 자리에 꼭 맞을 때만 새 문장을 넣는다 → [번호+] {조각번호} 뒤에 넣을 문장 전체를 적는다. 그 번호 문장 바로 뒤에 들어간다. 전체에서 많아야 두 개.');
   if(needKw) L.push('2. [조각] 가운데 "핵심어 없음"인 것마다 핵심어를 2~4개 붙인다.');
   L.push('', '답은 아래 형식만 쓴다. 설명, 인사, 마크다운, 코드 블록은 쓰지 않는다. [정리]에는 원문의 모든 번호를 차례대로 적는다.');
-  L.push('[정리]', '[1] =', '[2] 고친 문장', '…');
+  L.push('[정리]', '[1] =', '[2] …', '…', '', '예) 원문이 「[1] 바람이 분다. [2] 나는 문을 닷았다.」라면 [정리]는 「[1] =」 「[2] 나는 문을 닫았다.」 두 줄이다. 이 예의 문장을 답에 옮겨 쓰지 않는다.');
   if(needKw) L.push('[조각 핵심어]', '{조각번호} 핵심어, 핵심어');
   L.push(...fragLines(frags));
   if(se.before) L.push('', '[앞 문맥] 참고만 하고 고치지 않는다', se.before);
@@ -677,7 +679,7 @@ const HOW = {sel: '고른 부분', mark: '지난번 정리한 다음부터 여�
 const KINDS = {edit: '손질', del: '삭제', memo: '조각으로', mat: '소재 넣기'};
 const KIND_HELP = {edit: '맞춤법·띄어쓰기·어색한 연결 손질', del: '겹치거나 군더더기라 빼자는 문장', memo: '본문이 아닌 메모라서 조각함으로 옮길 것', mat: '조각의 소재를 살려 새로 넣자는 문장'};
 let tidy = null;
-const tidyBusy = () => !!(tidy && tidy.ctl);
+const tidyBusy = () => !!(tidy && (tidy.ctl || tidy.live));
 function renderRange(){
   const ps = tidy.paras.filter(p => !p.sep), head = ps[0].text, tail = ps[ps.length - 1].text;
   const quote = ps.length === 1 && head.length <= 40 ? '「' + head + '」' : '「' + clip(head, 18) + '」 … 「' + (tail.length > 18 ? '…' + tail.slice(-18) : tail) + '」';
@@ -705,6 +707,8 @@ async function startTidy(){
 async function runTidy(){
   if(!tidy) return;
   const t = tidy;
+  if(t.live && Object.keys(t.dec || {}).length) return;   // 이미 반영한 제안이 있으면 다시 정리하지 않는다(닫고 다시 build)
+  t.live = false; t.dec = {};
   t.ctl = new AbortController();
   $('#tidyErr').textContent = ''; $('#tidyReview').hidden = true; $('#tidyFoot').hidden = true; $('#tidyWait').hidden = false;
   $('#tidyProg').textContent = '읽는 중…';
@@ -719,12 +723,19 @@ async function runTidy(){
     const dots = dotStyle(paper.textContent);   // 말줄임표 모양만 바뀐 문장은 고친 문장으로 치지 않게
     if(dots){ for(const op of Object.values(p.ops)) if(op.k === 'edit') op.t = fitDots(op.t, dots); p.ins.forEach(x => { x.t = fitDots(x.t, dots); }); }
     const all = {}; t.paras.forEach(pa => pa.sents.forEach(s => { all[s.n] = s.t; }));
-    let missing = 0;
-    for(let n = 1; n <= t.n; n++){ const op = p.ops[n]; if(!op) missing++; else if(op.k === 'edit' && norm(op.t) === norm(all[n])) p.ops[n] = {k: 'same'}; }
-    p.missing = Object.keys(p.ops).length ? missing : 0;
-    t.parsed = p; t.dec = {};
-    items().forEach(it => { t.dec[it.id] = true; });
-    renderReview();
+    let missing = 0, odd = 0;
+    for(let n = 1; n <= t.n; n++){
+      const op = p.ops[n];
+      if(!op) missing++;
+      else if(op.k === 'edit'){
+        if(norm(op.t) === norm(all[n])) p.ops[n] = {k: 'same'};
+        else if(!editOk(all[n], op.t)){ p.ops[n] = {k: 'same'}; odd++; }   // 예시를 베꼈거나 번호가 밀린 답
+      }
+    }
+    const ni = p.ins.length; p.ins = p.ins.filter(x => insOk(x.t)); odd += ni - p.ins.length;
+    p.missing = Object.keys(p.ops).length ? missing : 0; p.odd = odd;
+    t.parsed = p;
+    tidyBegin(t);
     $('#tidyReview').hidden = false; $('#tidyFoot').hidden = false;
     $('#tidyBody').scrollTop = 0;
   }catch(e){
@@ -738,131 +749,252 @@ async function runTidy(){
 $('#tidyStop').onclick = () => { if(tidy && tidy.ctl) tidy.ctl.abort(); };
 $('#tidyAgain').onclick = runTidy;
 $('#tidyBtn').onclick = startTidy;
-function items(){
-  const p = tidy.parsed, out = [];
-  for(const para of tidy.paras) for(const s of para.sents){ const op = p.ops[s.n]; if(op && op.k !== 'same') out.push({id: 's' + s.n, kind: op.k}); }
-  p.ins.forEach((x, i) => out.push({id: 'i' + i, kind: 'mat'}));
-  return out;
+/* ---- build 답 검사 ----
+   AI가 답 형식의 예시 문구(「고친 문장」 등)를 그대로 베끼거나 번호가 밀려 다른 문장을 보내면 받지 않는다.
+   손질은 오탈자·띄어쓰기·어색한 연결만 고치는 것이라, 원문과 많이 다르면 믿지 않는다 */
+const ECHO = /^[\s(\[<〈「『"“]*(고친|고칠|고쳐\s*쓴|수정(한|된)?|바꾼|정리한|넣을|새)\s*(뒤의\s*)?(문장|부분|내용|글)/;
+function bigramDice(a, b){
+  const g = s => { const m = new Map(); for(let i = 0; i < s.length - 1; i++){ const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const A = g(a), B = g(b); let c = 0, na = 0, nb = 0;
+  for(const v of A.values()) na += v;
+  for(const v of B.values()) nb += v;
+  for(const [k, v] of A) c += Math.min(v, B.get(k) || 0);
+  return na + nb ? 2 * c / (na + nb) : 0;
 }
-function fragLabel(num){ const f = (tidy.fragMap || []).find(x => x.num === num); if(!f) return '소재'; return '조각 ' + num + (f.k && f.k.length ? ' · ' + f.k.slice(0, 2).join(', ') : ''); }
-function xspan(id, k, on, inner){ return '<span class="x k-' + k + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" data-id="' + id + '" title="' + KIND_HELP[k] + ' · 누르면 ' + (on ? '거절' : '수락') + '">' + inner + '</span>'; }
-function renderKinds(){
-  const its = items(), cnt = {};
-  its.forEach(it => { const c = cnt[it.kind] = cnt[it.kind] || {n: 0, on: 0}; c.n++; if(tidy.dec[it.id]) c.on++; });
-  const kd = $('#kinds'); kd.innerHTML = '';
-  if(!its.length) kd.innerHTML = '<p class="hint" style="margin:0">고칠 곳이 없다는 답입니다. 문장은 그대로 둡니다.</p>';
-  for(const k of ['edit', 'del', 'memo', 'mat']){
-    if(!cnt[k]) continue;
-    const all = cnt[k].on === cnt[k].n, b = document.createElement('button');
-    b.type = 'button'; b.className = 'chip k-' + k; b.setAttribute('aria-pressed', String(all));
-    b.textContent = KINDS[k] + ' ' + cnt[k].on + '/' + cnt[k].n;
-    b.title = KIND_HELP[k] + ' · 누르면 모두 ' + (all ? '거절' : '수락');
-    b.onclick = () => { its.filter(x => x.kind === k).forEach(x => { tidy.dec[x.id] = !all; }); renderReview(); };
-    kd.appendChild(b);
-  }
-  $('#missing').hidden = !tidy.parsed.missing;
-  $('#missing').textContent = tidy.parsed.missing ? '답에 빠진 문장 ' + tidy.parsed.missing + '개는 그대로 둡니다.' : '';
+function editOk(a, b){
+  const A = norm(a), B = norm(b);
+  if(!B || (ECHO.test(B) && !ECHO.test(A))) return false;
+  const d = cdiff(A, B);
+  if(d) return d.sim >= 0.6 || Math.max(A.length, B.length) * (1 - d.sim) <= 3.01;
+  return bigramDice(A, B) >= 0.75;
 }
-function renderReview(){
-  const p = tidy.parsed;
-  renderKinds();
-  let h = '';
-  for(const para of tidy.paras){
-    if(para.sep){ h += '<p class="sep">' + esc(para.text) + '</p>'; continue; }
-    const parts = [];
-    for(const s of para.sents){
-      const op = p.ops[s.n] || {k: 'same'};
-      if(op.k === 'same') parts.push(esc(s.t));
-      else {
-        const id = 's' + s.n;
-        const inner = op.k === 'edit' ? diffHtml(s.t, op.t)
-          : op.k === 'memo' ? esc(s.t) + '<span class="tag">조각으로' + (op.kw.length ? ' · ' + esc(op.kw.join(', ')) : '') + '</span>'
-          : esc(s.t) + '<span class="tag">삭제</span>';
-        parts.push(xspan(id, op.k, !!tidy.dec[id], inner));
-      }
-      p.ins.forEach((x, i) => { if(x.after === s.n) parts.push(xspan('i' + i, 'mat', !!tidy.dec['i' + i], esc(x.t) + '<span class="tag">' + esc(fragLabel(x.frag)) + '</span>')); });
+const insOk = s => { const t = norm(s); return t.length >= 2 && !ECHO.test(t) && !/^\{?\s*\d+\s*\}?$/.test(t); };
+
+/* ---- 본문 문단 안의 글자 자리 ----
+   문단(블록)의 글자를 차례로 늘어놓고 글자마다 어느 글 마디의 몇째 글자인지 적어 둔다(<br>은 줄바꿈 한 글자).
+   문장을 통째로 갈아 끼우지 않고 바뀐 글자만 고쳐서, 같은 문단의 기울임·굵게 같은 서식이 남게 한다 */
+function flatMap(b){
+  const pts = [], ch = [];
+  const walk = n => {
+    for(const c of n.childNodes){
+      if(c.nodeType === 3){ for(let i = 0; i < c.data.length; i++){ pts.push({n: c, o: i}); ch.push(c.data[i]); } }
+      else if(c.nodeType === 1){ if(c.tagName === 'BR'){ pts.push({n: c, br: true}); ch.push('\n'); } else walk(c); }
     }
-    h += '<p>' + parts.join(' ') + '</p>';
+  };
+  walk(b);
+  return {s: ch.join('').replace(/\u00a0/g, ' '), pts};
+}
+/* 문장마다 문단 안의 [시작, 끝) 자리. 빈칸은 견주지 않는다(문단 글은 innerText, 여기는 글 마디라 빈칸이 조금 다를 수 있음) */
+function sentSpans(S, sents){
+  const idx = [], c = [];
+  for(let i = 0; i < S.length; i++) if(!/\s/.test(S[i])){ idx.push(i); c.push(S[i]); }
+  const C = c.join(''); let from = 0;
+  return sents.map(s => {
+    const tc = String(s.t || '').replace(/\s+/g, '');
+    if(!tc) return null;
+    const ci = C.indexOf(tc, from);
+    if(ci < 0) return null;
+    from = ci + tc.length;
+    return {a: idx[ci], z: idx[ci + tc.length - 1] + 1};
+  });
+}
+/* P번째 글자 바로 앞(= P-1번째 글자 바로 뒤)에 넣는다. 글자 마디 안이면 그 마디에 넣어 서식을 잇는다 */
+function putAt(b, fm, P, what){
+  const prev = P > 0 ? fm.pts[P - 1] : null;
+  if(typeof what === 'string'){
+    if(prev && !prev.br){ prev.n.insertData(prev.o + 1, what); return; }
+    what = document.createTextNode(what);
   }
-  $('#tidyDoc').innerHTML = h;
+  if(!prev){ b.insertBefore(what, b.firstChild); return; }
+  if(prev.br){ prev.n.parentNode.insertBefore(what, prev.n.nextSibling); return; }
+  const r = document.createRange(); r.setStart(prev.n, prev.o + 1); r.collapse(true); r.insertNode(what);
 }
-function toggleX(el){
-  const id = el.dataset.id, on = !tidy.dec[id];
-  tidy.dec[id] = on;
-  el.classList.toggle('on', on); el.setAttribute('aria-checked', String(on));
-  const k = (el.className.match(/k-(\w+)/) || [])[1];
-  el.title = KIND_HELP[k] + ' · 누르면 ' + (on ? '거절' : '수락');
-  renderKinds();
+function cutAt(fm, P, Q){
+  if(Q <= P) return;
+  const s = fm.pts[P], e = fm.pts[Q - 1], r = document.createRange();
+  if(s.br) r.setStartBefore(s.n); else r.setStart(s.n, s.o);
+  if(e.br) r.setEndAfter(e.n); else r.setEnd(e.n, e.o + 1);
+  r.deleteContents();
 }
-$('#tidyDoc').addEventListener('click', e => { const x = e.target.closest('.x'); if(x) toggleX(x); });
-$('#tidyDoc').addEventListener('keydown', e => { const x = e.target.closest('.x'); if(x && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); toggleX(x); } });
-let undoSt = null, undoMsg = '';
-$('#tidyApply').onclick = applyTidy;
-function applyTidy(){
-  if(!tidy || !tidy.parsed || !W.cur() || tidy.ms !== W.cur().id){ closeSheet('tidyDlg'); return; }
-  const p = tidy.parsed, bs = blocks();
-  const at = []; let from = 0;
-  for(const para of tidy.paras){
+/* 한 문단에 고른 제안들을 넣는다. ops는 원래 자리 기준이므로 뒤에서부터(같은 자리면 지우기·고치기 먼저, 넣기 나중) */
+function applyOps(b, fm, ops){
+  ops.sort((x, y) => y.p - x.p || (x.ins != null) - (y.ins != null));
+  for(const op of ops){
+    if(op.ins != null){
+      const f = document.createDocumentFragment();
+      if(op.lead) f.appendChild(document.createTextNode(' '));
+      const sp = document.createElement('span'); sp.className = 'lt-new'; sp.textContent = op.ins; f.appendChild(sp);   // AI가 새로 쓴 문장은 번개처럼 점선 밑줄
+      putAt(b, fm, op.p, f);
+      continue;
+    }
+    if(op.rep != null){
+      const A = fm.s.slice(op.p, op.q).replace(/\n/g, ' '), d = cdiff(A, op.rep);
+      if(!d){ cutAt(fm, op.p, op.q); putAt(b, fm, op.p, op.rep); continue; }
+      const ed = []; let i = 0;
+      for(const o of d.ops){
+        if(o.t === '=') i += o.s.length;
+        else if(o.t === '-'){ ed.push({p: op.p + i, q: op.p + i + o.s.length}); i += o.s.length; }
+        else ed.push({p: op.p + i, ins: o.s});
+      }
+      ed.sort((x, y) => y.p - x.p || (x.ins != null) - (y.ins != null));
+      for(const e of ed){ if(e.ins != null) putAt(b, fm, e.p, e.ins); else cutAt(fm, e.p, e.q); }
+      continue;
+    }
+    cutAt(fm, op.p, op.q);
+  }
+  b.querySelectorAll('*').forEach(e => { if(e.isConnected && e.tagName !== 'BR' && !e.textContent && !e.querySelector('br,img')) e.remove(); });
+}
+
+/* ---- 제안을 하나씩: 누르는 즉시 본문·조각함에 들어간다 ----
+   정리 결과가 온 때의 원고(html0)와 조각(frags0)을 두고, 고를 때마다 html0에서 지금까지 고른 것을 모두 다시 넣는다.
+   그래서 어느 카드든 「되돌리기」로 따로 무를 수 있다. 고르지 않은 제안은 본문 그대로다 */
+const KNAME = {edit: '손질', del: '삭제 제안', memo: '메모 같은 문장', mat: '소재 넣기'};
+const DONE = {apply: '반영함', keep: '그대로 둠', brick: '조각함으로 옮김'};
+function tidyBegin(t){
+  const p = t.parsed, bs = blocks();
+  t.at = []; let from = 0;
+  for(const para of t.paras){
     let f = -1;
     if(bs[para.i] && para.i >= from && norm(textOf(bs[para.i])) === norm(para.text)) f = para.i;
     else for(let j = from; j < bs.length; j++) if(norm(textOf(bs[j])) === norm(para.text)){ f = j; break; }
-    at.push(f); if(f >= 0) from = f + 1;
+    t.at.push(f); if(f >= 0) from = f + 1;
   }
-  const found = at.filter(x => x >= 0);
-  if(!found.length){ $('#tidyErr').textContent = '정리할 문단을 원고에서 찾지 못했습니다. 그사이 글이 바뀌었다면 닫고 다시 눌러 주세요.'; return; }
-  const htmlBefore = paper.innerHTML, ltBefore = JSON.parse(JSON.stringify(lt));
-  const prevOut = bs[found[0]].previousElementSibling;
-  const newFrags = [], used = new Map(), cnt = {edit: 0, del: 0, memo: 0, mat: 0};
-  let skipped = 0;
-  tidy.paras.forEach((para, k) => {
+  t.items = [];
+  t.paras.forEach((para, k) => {
     if(para.sep) return;
-    const outS = [], pf = [], pu = [], pc = {edit: 0, del: 0, memo: 0, mat: 0};
-    let changed = false, memo = null;
-    for(const s of para.sents){
-      const op = p.ops[s.n] || {k: 'same'}, on = !!tidy.dec['s' + s.n];
-      if(on && op.k === 'memo'){
-        changed = true; pc.memo++;
-        if(memo){ memo.t += ' ' + s.t; memo.k = [...new Set(memo.k.concat(op.kw))]; }
-        else { memo = {id: newId(), t: s.t, k: op.kw.slice(), at: Date.now(), src: 'memo', used: 0}; pf.push(memo); }
-      } else {
-        memo = null;
-        if(on && op.k === 'edit'){ outS.push(op.t); changed = true; pc.edit++; }
-        else if(on && op.k === 'del'){ changed = true; pc.del++; }
-        else outS.push(s.t);
-      }
-      p.ins.forEach((x, i) => {
-        if(x.after !== s.n || !tidy.dec['i' + i]) return;
-        outS.push(x.t); changed = true; pc.mat++; memo = null;
-        const fm = (tidy.fragMap || []).find(f => f.num === x.frag); if(fm) pu.push(fm.id);
-      });
-    }
-    if(!changed) return;
-    const b = at[k] >= 0 ? bs[at[k]] : null;
-    if(!b){ skipped++; return; }
-    const text = outS.join(' ').trim();
-    if(text) b.textContent = para.lead + text; else b.remove();
-    newFrags.push(...pf); pu.forEach(id => used.set(id, (used.get(id) || 0) + 1));
-    for(const key in pc) cnt[key] += pc[key];
+    const b = t.at[k] >= 0 ? bs[t.at[k]] : null, sp = b ? sentSpans(flatMap(b).s, para.sents) : [];
+    para.sents.forEach((s, j) => {
+      const op = p.ops[s.n], lost = !b || !sp[j];
+      if(op && op.k !== 'same') t.items.push({id: 's' + s.n, k, j, kind: op.k, t: s.t, nt: op.t || '', kw: op.kw || [], lost, fid: newId()});
+      p.ins.forEach((x, i) => { if(x.after === s.n) t.items.push({id: 'i' + i, k, j, kind: 'mat', t: '', nt: x.t, frag: x.frag, kw: [], lost}); });
+    });
   });
-  let mark = null;
-  for(let k = at.length - 1; k >= 0 && !mark; k--){ const b = at[k] >= 0 ? bs[at[k]] : null; if(b && b.isConnected && !isEmpty(b)) mark = norm(textOf(b)); }
-  if(!mark){ let q = prevOut; while(q && isEmpty(q)) q = q.previousElementSibling; mark = q ? norm(textOf(q)) : null; }
-  const kw = p.kw || {};
-  for(const [id, n] of used){ const f = lt.frags.find(x => x.id === id); if(f) f.used = (f.used || 0) + n; }
-  for(const num in kw){ const fm = (tidy.fragMap || []).find(f => f.num === +num); const f = fm && lt.frags.find(x => x.id === fm.id); if(f && !(f.k && f.k.length) && kw[num].length) f.k = kw[num]; }
-  lt.frags = lt.frags.concat(newFrags); lt.mark = mark;
+  const kw = p.kw || {}; let kwSet = false;   // 핵심어가 없던 조각에 붙인다(본문과 상관없음)
+  for(const num in kw){ const fm = (t.fragMap || []).find(f => f.num === +num); const f = fm && lt.frags.find(x => x.id === fm.id); if(f && !(f.k && f.k.length) && kw[num].length){ f.k = kw[num]; kwSet = true; } }
+  if(kwSet) saveLt();
+  t.dec = {}; t.when = Date.now();
+  t.html0 = paper.innerHTML; t.txt = norm(paper.textContent); t.frags0 = clone(lt.frags); t.mark0 = lt.mark;
+  t.live = true; t.gone = false; t.cnt = null;
+  renderReview();
+}
+function tidyReplay(){
+  const t = tidy;
+  paper.innerHTML = t.html0;
+  const bs = blocks(), refs = [], newFrags = [], used = new Map(), cnt = {edit: 0, del: 0, brick: 0, mat: 0};
+  t.paras.forEach((para, k) => {
+    const b = t.at[k] >= 0 ? bs[t.at[k]] : null; refs[k] = b;
+    if(!b || para.sep) return;
+    const its = t.items.filter(it => it.k === k && !it.lost && t.dec[it.id] && t.dec[it.id] !== 'keep');
+    if(!its.length) return;
+    const fm = flatMap(b), sp = sentSpans(fm.s, para.sents);
+    const cut = new Set(), ins = new Map(), ops = [];
+    for(const it of its){
+      const r = sp[it.j]; if(!r) continue;
+      const d = t.dec[it.id];
+      if(it.kind === 'mat'){
+        const l = ins.get(it.j) || []; l.push(it.nt); ins.set(it.j, l); cnt.mat++;
+        const f = (t.fragMap || []).find(x => x.num === it.frag); if(f) used.set(f.id, (used.get(f.id) || 0) + 1);
+      } else if(d === 'apply' && it.kind === 'edit'){ ops.push({p: r.a, q: r.z, rep: it.nt}); cnt.edit++; }
+      else {   // 삭제 반영, 또는 브릭스로(손질·삭제·메모 모두): 본문에서 그 문장을 뺀다
+        cut.add(it.j);
+        if(d === 'brick'){ newFrags.push({id: it.fid, t: it.t, k: it.kw.slice(), at: t.when, src: 'memo', used: 0}); cnt.brick++; } else cnt.del++;
+      }
+    }
+    /* 빼는 문장은 이어진 것끼리 한 덩어리로(뒤에 소재를 넣는 문장에서 끊는다). 앞에 글이 있으면 앞 빈칸까지, 문단 첫머리면 뒤 빈칸까지 뺀다 */
+    const S = fm.s;
+    for(let j = 0; j < para.sents.length; j++){
+      if(!cut.has(j) || !sp[j]) continue;
+      let m = j; while(!ins.has(m) && cut.has(m + 1) && sp[m + 1]) m++;
+      let a = sp[j].a, z = sp[m].z, i = a - 1;
+      while(i >= 0 && /\s/.test(S[i])) i--;
+      if(i >= 0) a = i + 1;
+      else if(!ins.has(m)){ let q = z; while(q < S.length && /\s/.test(S[q])) q++; if(q < S.length) z = q; }
+      ops.push({p: a, q: z});
+      if(ins.has(m) && i < 0) ins.set(m, ins.get(m).map((x, n) => ({t: x, noLead: n === 0})));
+      j = m;
+    }
+    for(const [j, l] of ins) l.slice().reverse().forEach(x => { const o = typeof x === 'string' ? {t: x} : x; ops.push({p: sp[j].z, ins: o.t, lead: !o.noLead}); });
+    applyOps(b, fm, ops);
+    if(!norm(b.textContent)) b.remove();
+  });
   normalizePaper();
-  let last = null; for(let k = at.length - 1; k >= 0 && !last; k--){ const x = at[k] >= 0 ? bs[at[k]] : null; if(x && x.isConnected) last = x; }
-  if(last){ const r = document.createRange(); r.selectNodeContents(last); r.collapse(false); setCaret(r); last.scrollIntoView({block: 'center'}); }
-  const parts = [];
-  for(const k of ['edit', 'del', 'memo', 'mat']) if(cnt[k]) parts.push(KINDS[k] + ' ' + cnt[k]);
-  undoMsg = (parts.length ? '정리를 반영했습니다 · ' + parts.join(' · ') : '바꾼 곳 없이 정리를 마쳤습니다') + (skipped ? '. 그사이 바뀐 문단 ' + skipped + '개는 건너뛰었습니다' : '') + '.';
-  tidy = null; closeSheet('tidyDlg');
+  let mark = null;
+  for(let k = refs.length - 1; k >= 0 && !mark; k--){ const b = refs[k]; if(b && b.isConnected && !isEmpty(b)) mark = norm(textOf(b)); }
+  if(!mark){ const f = t.at.find(x => x >= 0); let q = f > 0 ? bs[f - 1] : null; while(q && isEmpty(q)) q = q.previousElementSibling; mark = q ? norm(textOf(q)) : null; }
+  t.mark = mark; t.refs = refs; t.cnt = cnt;
+  lt.frags = clone(t.frags0).map(f => used.has(f.id) ? Object.assign(f, {used: (f.used || 0) + used.get(f.id)}) : f).concat(newFrags);
+  t.txt = norm(paper.textContent);
   lastSug = null; W.onEdit(); W.outline(); saveLt(); renderFragCount();
-  undoSt = {html: htmlBefore, lt: ltBefore};
-  notice(undoMsg, '되돌리기', () => {
+}
+function tidyDecide(id, act){
+  const t = tidy; if(!t || !t.live || t.gone) return;
+  if(norm(paper.textContent) !== t.txt){   // 그사이 다른 기기에서 원고가 바뀌어 다시 그려졌으면 덮어쓰지 않는다
+    t.gone = true; renderReview();
+    $('#tidyErr').textContent = '그사이 원고가 바뀌어 더 반영하지 않습니다. 지금까지 반영한 것은 그대로 있습니다. 닫고 build를 다시 눌러 주세요.';
+    return;
+  }
+  if(act === 'undo') delete t.dec[id]; else t.dec[id] = act;
+  tidyReplay();
+  const el = $('#tidyDoc').querySelector('[data-id="' + id + '"]'), it = t.items.find(x => x.id === id);
+  if(el && it){ el.outerHTML = cardHtml(it); const ne = $('#tidyDoc').querySelector('[data-id="' + id + '"] button'); if(ne && !narrow()) ne.focus({preventScroll: true}); }
+  renderSum();
+  const b = it && t.refs[it.k];   // 본문에서 그 자리를 보여 준다(PC에서는 창 왼쪽에 본문이 보인다)
+  if(b && b.isConnected) b.scrollIntoView({block: 'center'});
+}
+function fragLabel(num){ const f = (tidy.fragMap || []).find(x => x.num === num); if(!f) return '소재'; return '조각 ' + num + (f.k && f.k.length ? ' · ' + f.k.slice(0, 2).join(', ') : ''); }
+function cardHtml(it){
+  const t = tidy, d = t.dec[it.id], para = t.paras[it.k], prev = para.sents[it.j - 1], next = para.sents[it.j + 1];
+  const cx = (s, tail) => s ? '<span class="tc-c">' + esc(tail ? (s.t.length > 22 ? '…' : '') + s.t.slice(-22) : s.t.slice(0, 22) + (s.t.length > 22 ? '…' : '')) + '</span>' : '';
+  let body;
+  if(it.kind === 'edit') body = diffHtml(it.t, it.nt);
+  else if(it.kind === 'mat') body = cx(para.sents[it.j], true) + ' <ins>' + esc(it.nt) + '</ins><span class="tag">' + esc(fragLabel(it.frag)) + '</span>';
+  else body = cx(prev, true) + ' <span class="tc-s">' + esc(it.t) + '</span> ' + cx(next, false) + (it.kind === 'memo' && it.kw.length ? '<span class="tag">' + esc(it.kw.join(', ')) + '</span>' : '');
+  const acts = it.kind === 'memo' ? [['brick', '브릭스로'], ['keep', '그대로']]
+    : it.kind === 'mat' ? [['apply', '반영'], ['keep', '그대로']]
+    : [['apply', '반영'], ['keep', '그대로'], ['brick', '브릭스로']];
+  let foot;
+  if(it.lost) foot = '<span class="tc-st">원고에서 이 문장을 찾지 못해 건너뜁니다</span>';
+  else if(d) foot = '<span class="tc-st">' + DONE[d] + '</span>' + (t.gone ? '' : '<button type="button" class="ghost" data-act="undo">되돌리기</button>');
+  else foot = t.gone ? '' : acts.map(([a, l], n) => '<button type="button" data-act="' + a + '"' + (n === 0 ? ' class="primary"' : '') + '>' + l + '</button>').join('');
+  return '<div class="tc k-' + it.kind + (d ? ' done d-' + d : '') + (it.lost ? ' lost' : '') + '" data-id="' + it.id + '"><div class="tc-h">' + KNAME[it.kind] + '</div><p class="tc-t">' + body + '</p><div class="tc-b">' + foot + '</div></div>';
+}
+function renderSum(){
+  const t = tidy, live = t.items.filter(x => !x.lost), left = live.filter(x => !t.dec[x.id]).length, p = t.parsed;
+  $('#tidySum').textContent = live.length ? '제안 ' + live.length + '개 · 남은 것 ' + left + '개' : '고칠 곳이 없다는 답입니다. 문장은 그대로 둡니다.';
+  const notes = [];
+  if(p.missing) notes.push('답에 빠진 문장 ' + p.missing + '개');
+  if(p.odd) notes.push('원문과 너무 달라 믿기 어려운 제안 ' + p.odd + '개');
+  $('#missing').hidden = !notes.length;
+  $('#missing').textContent = notes.length ? notes.join(', ') + '는 받지 않고 본문 그대로 둡니다.' : '';
+  $('#tidyAgain').hidden = Object.keys(t.dec).length > 0;
+}
+function renderReview(){
+  $('#tidyDoc').innerHTML = tidy.items.map(cardHtml).join('');
+  renderSum();
+}
+$('#tidyDoc').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'), c = b && b.closest('.tc');
+  if(c) tidyDecide(c.dataset.id, b.dataset.act);
+});
+let undoSt = null, undoMsg = '';
+$('#tidyDone').onclick = () => closeSheet('tidyDlg');
+/* 창을 닫으면 끝. 고른 것이 있으면 지난번 정리한 자리를 남기고, 한꺼번에 되돌릴 수 있게 알림을 띄운다 */
+function finishTidy(){
+  const t = tidy;
+  if(!t || !t.live) return;
+  t.live = false; tidy = null;
+  if(!Object.keys(t.dec).length || t.gone) return;
+  lt.mark = t.mark; saveLt();
+  const c = t.cnt || {}, parts = [];
+  for(const [k, l] of [['edit', '손질'], ['del', '삭제'], ['brick', '브릭스로'], ['mat', '소재 넣기']]) if(c[k]) parts.push(l + ' ' + c[k]);
+  if(!parts.length) return;
+  let last = null; for(let k = t.refs.length - 1; k >= 0 && !last; k--){ const x = t.refs[k]; if(x && x.isConnected) last = x; }
+  if(last){ const r = document.createRange(); r.selectNodeContents(last); r.collapse(false); setCaret(r); last.scrollIntoView({block: 'center'}); }
+  undoMsg = '정리를 반영했습니다 · ' + parts.join(' · ') + '.';
+  undoSt = {html: t.html0, frags: t.frags0, mark: t.mark0};
+  notice(undoMsg, '모두 되돌리기', () => {
     if(!undoSt) return;
-    paper.innerHTML = undoSt.html; lt = undoSt.lt; undoSt = null;
+    paper.innerHTML = undoSt.html; lt.frags = undoSt.frags; lt.mark = undoSt.mark; undoSt = null;
     $('#notice').hidden = true; W.onEdit(); W.outline(); saveLt(); renderFragCount(); toast('정리하기 전으로 되돌렸습니다', 3000);
   });
 }
@@ -882,14 +1014,40 @@ function renderFrags(){
     const m = document.createElement('div'); m.className = 'fm';
     const info = document.createElement('span');
     info.textContent = fmtDay(f.at) + ' · ' + (f.src === 'memo' ? '원고에서 옮김' : '직접 적음') + (f.used ? ' · 본문에 ' + f.used + '번 씀' : '');
+    const put = document.createElement('button'); put.type = 'button'; put.className = 'ghost fput'; put.textContent = '본문에 넣기';
+    put.title = '조각함을 열기 전 커서가 있던 자리에 넣습니다';
+    put.onclick = () => insertFrag(f);
     const del = document.createElement('button'); del.type = 'button'; del.className = 'ghost fdel'; del.textContent = '삭제';
     let armT;
     del.onclick = () => {
       if(!del.classList.contains('arm')){ del.classList.add('arm'); del.textContent = '정말 삭제'; armT = setTimeout(() => { del.classList.remove('arm'); del.textContent = '삭제'; }, 3000); return; }
       clearTimeout(armT); lt.frags = lt.frags.filter(x => x.id !== f.id); saveLt(); renderFrags();
     };
-    m.append(info, del); li.appendChild(m); ul.appendChild(li);
+    const bx = document.createElement('span'); bx.className = 'fbtns'; bx.append(put, del);
+    m.append(info, bx); li.appendChild(m); ul.appendChild(li);
   }
+}
+/* 조각을 본문에 넣기: 조각함을 열기 전 커서가 있던 자리에. 붙여 넣기와 같은 방식이라 Ctrl+Z로 되돌릴 수 있고, 줄바꿈은 새 문단이 된다 */
+function insertFrag(f){
+  const r0 = lastRange && paper.contains(lastRange.startContainer) && paper.contains(lastRange.endContainer) ? lastRange.cloneRange() : null;
+  if(!r0){ toast('본문에서 넣을 자리를 먼저 누른 뒤 다시 열어 주세요', 3500); return; }
+  const txt = String(f.t || '').trim();
+  if(!txt) return;
+  r0.collapse(false);
+  const b = blockOf(r0.endContainer);
+  let before = '', after = '';
+  if(b){
+    const rb = document.createRange(); rb.selectNodeContents(b); rb.setEnd(r0.endContainer, r0.endOffset); before = rb.toString().slice(-1);
+    const ra = document.createRange(); ra.selectNodeContents(b); ra.setStart(r0.endContainer, r0.endOffset); after = ra.toString().slice(0, 1);
+  }
+  const lead = before && !/\s/.test(before) ? ' ' : '', tail = after && !/[\s.,!?…⋯”’)」』〉》]/.test(after) ? ' ' : '';
+  closeSheet('fragDlg');
+  paper.focus({preventScroll: true});
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r0);
+  document.execCommand('insertText', false, lead + txt + tail);
+  const lf = lt.frags.find(x => x.id === f.id); if(lf) lf.used = (lf.used || 0) + 1;
+  saveLt();
+  toast('조각을 본문에 넣었습니다', 2500);
 }
 function saveNote(){
   const ta = $('#note'), t = ta.value.trim();

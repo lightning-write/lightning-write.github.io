@@ -324,34 +324,34 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .range .n{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 #tidyWait{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px}
 #tidyWait b{font-weight:500;color:var(--accent)}
-.kinds{display:flex;flex-wrap:wrap;gap:6px}
-.chip{border-radius:14px;font-size:12.5px;padding:4px 11px;display:inline-flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
-.chip::before{content:"";width:9px;height:9px;border-radius:50%;flex:none}
-.chip.k-edit::before{background:var(--t-ins)} .chip.k-del::before{background:var(--t-del)}
-.chip.k-memo::before{background:var(--t-memo)} .chip.k-mat::before{background:var(--t-mat)}
-.chip[aria-pressed="false"]::before{background:transparent;box-shadow:inset 0 0 0 1.5px var(--muted)}
-#tidyReview > .hint{margin:8px 2px 12px}
-.doc{font-family:var(--ui);font-size:15.5px;line-height:2.05;text-align:left;overflow-wrap:break-word}
-.doc p{margin:0 0 .9em;text-indent:1em}
-.doc p.sep{text-align:center;text-indent:0;color:var(--muted)}
-.x{cursor:pointer;border-radius:3px;padding:1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.x:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.x del,.x ins{text-decoration:none}
-.x.k-edit.on del{color:var(--t-del);background:var(--t-del-bg);text-decoration:line-through}
-.x.k-edit.on ins{color:var(--t-ins);background:var(--t-ins-bg)}
-.x.k-edit:not(.on) ins{opacity:.45;text-decoration:line-through}
-.x .sp{font-family:var(--ui);font-size:.8em;font-weight:700;padding:0 .12em;vertical-align:.25em;line-height:1}
-.x.k-edit.on del.sp{text-decoration:none}
-.x del.sp .s{font-size:1rem;font-weight:400}
-.x.k-edit.on del.sp .s,.x.k-edit:not(.on) del.sp .m{display:none}
-.x.k-edit:not(.on) del.sp{background:none;padding:0;vertical-align:baseline;font-size:inherit}
-.x.k-edit:not(.on) ins.sp{display:none}
-.x.k-del.on{color:var(--t-del);background:var(--t-del-bg);text-decoration:line-through}
-.x.k-memo.on{color:var(--t-memo);background:var(--t-memo-bg);text-decoration:line-through}
-.x.k-mat{color:var(--t-mat)}
-.x.k-mat.on{background:var(--t-mat-bg)}
-.x.k-mat:not(.on){opacity:.55;text-decoration:line-through}
-.x:not(.on){outline:1px dashed var(--line);outline-offset:1px}
+.tc-sum{margin:0 2px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#tidyReview > .hint{margin:6px 2px 12px}
+.tcs{display:flex;flex-direction:column;gap:10px}
+.tc{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:9px;padding:10px 12px 9px}
+.tc.k-edit{border-left-color:var(--t-ins)} .tc.k-del{border-left-color:var(--t-del)}
+.tc.k-memo{border-left-color:var(--t-memo)} .tc.k-mat{border-left-color:var(--t-mat)}
+.tc-h{font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.tc-t{margin:0;font-family:var(--ui);font-size:15px;line-height:1.85;overflow-wrap:break-word}
+#tidyDoc p.tc-t{text-align:left}
+#tidyDone{margin-left:auto}
+.tc-t del,.tc-t ins{text-decoration:none;border-radius:3px;padding:0 1px}
+.tc-t del{color:var(--t-del);background:var(--t-del-bg);text-decoration:line-through}
+.tc-t ins{color:var(--t-ins);background:var(--t-ins-bg)}
+.tc.k-mat .tc-t ins{color:var(--t-mat);background:var(--t-mat-bg)}
+.tc-t .sp{font-family:var(--ui);font-size:.8em;font-weight:700;padding:0 .12em;vertical-align:.25em;line-height:1}
+.tc-t del.sp{text-decoration:none}
+.tc-t del.sp .s{display:none}
+.tc-c{color:var(--muted);font-size:.92em}
+.tc.k-del .tc-s{color:var(--t-del);background:var(--t-del-bg);text-decoration:line-through;border-radius:3px}
+.tc.k-memo .tc-s{color:var(--t-memo);background:var(--t-memo-bg);border-radius:3px}
+.tc-b{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.tc-b button{font-size:13px;padding:4px 12px}
+.tc-st{font-size:12.5px;font-weight:500;color:var(--accent);margin-right:auto}
+.tc.done{background:var(--chrome)}
+.tc.done .tc-t{opacity:.6}
+.tc.d-keep .tc-st{color:var(--muted)}
+.tc.lost{opacity:.6}
+.tc.lost .tc-st{color:var(--muted);font-weight:400}
 .tag{display:inline-block;font-family:var(--ui);font-size:11px;line-height:1.55;padding:0 7px;margin-left:4px;border-radius:9px;background:var(--hover);color:var(--muted);vertical-align:2px;text-indent:0;white-space:nowrap}
 /* bricks */
 #note{width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:13.5px;line-height:1.6;resize:vertical;font-family:var(--ui)}
@@ -361,6 +361,8 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .fk span{font-size:11.5px;padding:1px 8px;border-radius:9px;background:var(--t-mat-bg);color:var(--t-mat)}
 .ft{margin:0;font-family:var(--ui);font-size:14.5px;line-height:1.75;white-space:pre-wrap}
 .fm{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.fbtns{display:flex;gap:2px;flex:none}
+.fput{font-size:12px;padding:2px 8px;color:var(--accent)}
 .fdel{font-size:12px;padding:2px 8px;color:var(--muted)}
 .fdel.arm{color:var(--warn);font-weight:500}
 /* 스토밍 */
@@ -848,14 +850,14 @@ button.danger:disabled{opacity:.4}
       <p id="tidyRange" class="range"></p>
       <div id="tidyWait" hidden><span><b id="tidyProg">읽는 중…</b></span><button id="tidyStop" type="button">멈추기</button></div>
       <section id="tidyReview" hidden>
-        <div id="kinds" class="kinds"></div>
-        <p class="hint">처음에는 모두 수락된 상태입니다. 바뀐 곳을 누르면 수락과 거절이 바뀝니다. 위의 단추는 그 종류를 한꺼번에 바꿉니다.</p>
+        <p id="tidySum" class="tc-sum"></p>
+        <p class="hint">제안마다 「반영」「그대로」「브릭스로」를 누르면 바로 본문(브릭스로는 조각함)에 들어갑니다. 고르지 않은 제안은 본문 그대로 둡니다. 고른 뒤에도 「되돌리기」로 무를 수 있습니다.</p>
         <p id="missing" class="hint" hidden></p>
-        <div id="tidyDoc" class="doc"></div>
+        <div id="tidyDoc" class="tcs"></div>
       </section>
       <p id="tidyErr" class="err" role="alert"></p>
     </div>
-    <footer class="sheet-foot" id="tidyFoot" hidden><button id="tidyAgain" type="button">다시 정리</button><button id="tidyApply" class="primary" type="button">원고에 반영</button></footer>
+    <footer class="sheet-foot" id="tidyFoot" hidden><button id="tidyAgain" type="button">다시 정리</button><button id="tidyDone" class="primary" type="button">마치기</button></footer>
   </div>
 </div>
 
@@ -863,7 +865,7 @@ button.danger:disabled{opacity:.4}
   <div class="sheet-box">
     <header class="sheet-head"><h2 id="fragTitle">bricks · 조각함</h2><button id="fragClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body">
-      <textarea id="note" rows="4" placeholder="떠오른 생각을 적고 「조각으로 저장」을 누르세요. 번개와 build가 꼭 맞는 자리에만 씁니다." aria-label="새 조각"></textarea>
+      <textarea id="note" rows="4" placeholder="떠오른 생각을 적고 「조각으로 저장」을 누르세요. 번개와 build가 꼭 맞는 자리에만 씁니다. 조각의 「본문에 넣기」는 커서가 있던 자리에 넣습니다." aria-label="새 조각"></textarea>
       <div style="display:flex;justify-content:flex-end;margin-top:6px"><button id="noteSave" type="button">조각으로 저장</button></div>
       <ul id="frags"></ul>
     </div>
@@ -925,7 +927,7 @@ button.danger:disabled{opacity:.4}
       <h3>번개 속도</h3>
       <p><span class="seg" role="group" aria-label="번개 속도"><button class="seg-b" type="button" data-tier="fast">빠르게</button><button class="seg-b" type="button" data-tier="mid">보통</button><button class="seg-b" type="button" data-tier="deep">공들여</button></span> <span class="hint">번개는 빠르게·보통이면 거의 생각하지 않고 바로 씁니다. 공들여는 조금 생각한 뒤 씁니다. build·스토밍은 단계마다 생각을 더 합니다</span></p>
       <h3>번개 치는 법</h3>
-      <p><label class="ai-chk"><input id="aiSmartQ" type="checkbox"> 직접 칠 때 문장 부호를 바꿉니다: " → “ ”, ' → ‘ ’, &lt;제목&gt; → 〈제목〉, &lt;&lt;제목&gt;&gt; → 《제목》, ... → ⋯(점 여섯 개는 ⋯⋯), ,, → ·</label></p>
+      <p><label class="ai-chk"><input id="aiSmartQ" type="checkbox"> 직접 칠 때 문장 부호를 바꿉니다: " → “ ”, ' → ‘ ’, &lt;제목&gt; → 〈제목〉, &lt;&lt;제목&gt;&gt; → 《제목》, { } → 『 』, ... → ⋯(점 여섯 개는 ⋯⋯), ,, → ·</label></p>
       <p class="hint">번개는 툴바의 번개 아이콘(lightning)으로 켜고 끕니다. 한 번 누르면 번개 속이 채워지며 block(한두 문장), 한 번 더 누르면 번개 바깥이 채워지며 blocks(한 문단), 또 누르면 꺼집니다. 켜져 있으면 오른쪽 아래에 번개 단추가 나오고, 그 단추로만 칩니다. 키보드로는 치지 않습니다. 나온 문장은 점선 밑줄이 있고, 고쳐 쓰면 밑줄이 사라집니다.</p>
       <h3>알아 둘 점</h3>
       <p class="hint">무료 등급으로 보낸 글은 구글이 제품 개선에 쓸 수 있고, 사람이 읽을 수도 있다고 약관에 적혀 있습니다(유료 등급은 쓰지 않음). 초고를 쓰는 데에는 쓰되, 그 점은 알고 쓰세요. 번개는 커서 앞 3,000자 안팎과 조각·개요를, build는 정리할 부분과 앞뒤 문맥을, 스토밍은 브레인스토밍과 원고 발췌를 보냅니다.</p>
