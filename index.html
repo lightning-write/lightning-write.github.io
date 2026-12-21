@@ -231,7 +231,24 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #status i{font-style:normal}
 #status .st-mode{display:inline-flex;align-items:center;gap:2px;margin-right:auto}   /* 글 종류·돋보기는 왼쪽, 글자 수·매수는 오른쪽 */
 #status .st-cnt{display:inline-flex;align-items:center;gap:inherit}
+#status .st-find{width:26px;height:26px;margin:-3px -10px -3px 0;color:var(--muted)}   /* 「공백 포함」 바로 앞 돋보기. 표시줄 높이는 그대로 */
+#status .st-find svg{width:16px;height:16px}
+#status .st-find[aria-expanded="true"]{color:var(--accent)}
 #status #syncTag:empty{display:none}
+/* 찾기 칸: 정보란 바로 위에 한 줄. 열면 본문을 그만큼 밀어 올린다(app.js slideFind) */
+#findbox{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:4px;overflow:hidden;background:var(--chrome);border-top:1px solid var(--line);padding-block:5px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+#findbox[hidden]{display:none}
+#fFind{flex:0 1 300px;min-width:0;height:30px;font:inherit;font-size:14px;color:var(--ink)}
+#fFind:focus{outline:none;border-color:var(--accent)}
+#fInfo{flex:none;min-width:4.2em;padding:0 4px;text-align:center;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#fInfo.none{color:var(--warn)}
+#findbox .icon{width:30px;height:30px}
+#findbox .icon svg{width:18px;height:18px}
+#findbox .icon:disabled{opacity:.35;cursor:default}
+#app.focus #findbox{display:none}
+/* 찾은 곳: 형광펜. 지금 찾은 곳은 주황 */
+::highlight(lw-find){background-color:#fff35c;color:#1f2328}
+::highlight(lw-find-cur){background-color:#ffa53d;color:#1f2328}
 #status .sh{display:none}
 #status b{color:var(--ink);font-weight:500}
 #syncTag{display:none}   /* 저장·동기화 상태는 위쪽 저장 표시와 설정 창에 있어서 아래 표시줄에서는 숨김 */
@@ -686,6 +703,10 @@ button.danger:disabled{opacity:.4}
   #boltBtn{bottom:calc(var(--st-h,32px) + 18px + env(safe-area-inset-bottom,0px))}
   #status{flex-wrap:nowrap;gap:4px 10px;padding-block:4px;font-size:12px;white-space:nowrap}
   #modeBtn{font-size:12px;padding:1px 8px}
+  #status .st-find{margin-right:-5px}
+  #findbox{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}
+  #fFind{flex:1 1 auto;font-size:16px;height:32px}   /* 16px 아래면 아이폰이 칸을 누를 때 화면을 확대한다 */
+  #findbox .icon{width:34px;height:34px}
 }
 @media (max-width:480px){
   #status .lg{display:none}
@@ -808,9 +829,16 @@ button.danger:disabled{opacity:.4}
     </main>
   </div>
 
+  <div id="findbox" hidden role="search" aria-label="본문에서 찾기">   <!-- 찾기: 아래 정보란 바로 위에 한 줄로. 바꾸기는 없음 -->
+    <input id="fFind" type="text" placeholder="찾을 말" aria-label="찾을 말" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <span id="fInfo" aria-live="polite"></span>
+    <button id="fPrev" class="icon" type="button" data-tip="앞에서 찾기" data-tip-d="Shift+Enter" aria-label="앞에서 찾기" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button id="fNext" class="icon" type="button" data-tip="다음 찾기" data-tip-d="Enter" aria-label="다음 찾기" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button id="fClose" class="icon" type="button" data-tip="찾기 닫기" data-tip-d="Esc" aria-label="찾기 닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
   <footer id="status">
     <span class="st-mode"><button id="modeBtn" type="button" data-pop="modePop" data-up="1" aria-haspopup="true" aria-expanded="false" title="글 종류. 눌러서 바꿉니다. 번개와 build가 그 종류에 맞게 씁니다">소설 ▾</button></span>
-    <span class="st-cnt"><span><i class="lg">공백 포함</i><i class="sh">포함</i> <b id="sChars">0</b>자</span>
+    <span class="st-cnt"><button id="findBtn" class="icon st-find" type="button" data-tip="찾기" data-tip-d="찾은 곳을 본문에 형광색으로 표시합니다 (Ctrl+F)" aria-label="찾기" aria-expanded="false" aria-controls="findbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button><span><i class="lg">공백 포함</i><i class="sh">포함</i> <b id="sChars">0</b>자</span>
     <span><i class="lg">공백 제외</i><i class="sh">제외</i> <b id="sNoSp">0</b>자</span>
     <span><i class="lg">원고지</i> <b id="sPages">0</b>매</span></span>
     <span id="syncTag"></span>

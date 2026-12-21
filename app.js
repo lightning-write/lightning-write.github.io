@@ -534,8 +534,6 @@ document.querySelectorAll('[data-step]').forEach(b => {
 syncSteps();
 
 $('#title').addEventListener('input', onEdit);
-/* 아래쪽 표시줄 높이를 재서 번개 단추가 그 위에 뜨게 한다(줄이 늘어도 겹치지 않게) */
-if(window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--st-h', $('#status').offsetHeight + 'px')).observe($('#status'));
 /* 새 원고: 글 종류를 먼저 고른다(소설·시나리오·개요·메일·산문). 고른 종류는 원고의 lt.kind로 남는다 */
 const newDlg = $('#newDlg');
 const closeNew = () => { newDlg.hidden = true; };
@@ -545,15 +543,189 @@ $('#newClose').onclick = closeNew;
 newDlg.addEventListener('click', e => { if(e.target === newDlg) closeNew(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !newDlg.hidden){ closeNew(); unparkCaret(newDlg); e.stopPropagation(); } }, true);
 
-/* 찾기·바꾸기는 작가가 빼기로 함(2026-12-02). Ctrl+F는 브라우저 찾기로 */
+/* ---------- 찾기 ----------
+   2026-12-02에 찾기·바꾸기를 뺐다가, 2026-12-21 작가 요청으로 찾기만 다시: 아래 정보란 「공백 포함」 앞 돋보기(또는 Ctrl+F).
+   찾기 칸은 정보란 바로 위에 한 줄로 열리며 본문을 그만큼 밀어 올리고, 찾은 곳은 형광색으로 칠한다.
+   칠하기는 CSS Custom Highlight(::highlight)로 해서 원고 글(DOM)에는 손대지 않는다 → 저장·되돌리기·동기화와 상관없음 */
+const findbox = $('#findbox'), fIn = $('#fFind'), fInfo = $('#fInfo');
+const HL = !!(window.CSS && CSS.highlights && window.Highlight);
+const FIND_MAX = 3000;
+let fHits = [], fCur = -1, fMore = false, fAnchor = null, fT = 0, fObs = null, fAnim = 0;
+/* 찾을 말 → 정규식. 글자 그대로 찾되 영문 대소문자는 가리지 않고, 원고에서 저절로 바뀌는 부호는 둘 다 찾는다
+   (" → “ ”, ' → ‘ ’, ... → ⋯, << >> → 《 》, < > → 〈 〉, 띄어쓰기 → 일반·붙는 빈칸) */
+function findRe(q){
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+  let s = '', i = 0;
+  while(i < q.length){
+    const t = q.slice(i);
+    if(t.startsWith('...')){ s += '(?:\\.\\.\\.|⋯)'; i += 3; }
+    else if(t.startsWith('<<')){ s += '(?:<<|《)'; i += 2; }
+    else if(t.startsWith('>>')){ s += '(?:>>|》)'; i += 2; }
+    else {
+      const c = q[i++];
+      s += c === '"' ? '["“”]' : c === "'" ? "['‘’]" : c === '<' ? '[<〈]' : c === '>' ? '[>〉]' : /\s/.test(c) ? '[ \\u00a0]' : esc(c);
+    }
+  }
+  return new RegExp(s, 'gi');
+}
+/* 문단마다 글을 이어 붙여 찾고(굵게·번개 밑줄 등으로 글이 쪼개져 있어도), 찾은 자리를 Range로. 문단을 넘는 말은 찾지 않는다 */
+function findAll(q){
+  const re = findRe(q), hits = [];
+  fMore = false;
+  for(const blk of paper.childNodes){
+    const nodes = [];
+    let text = '';
+    if(blk.nodeType === 3){ nodes.push({n: blk, at: 0}); text = blk.nodeValue; }
+    else if(blk.nodeType === 1){
+      const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
+      let n; while((n = w.nextNode())){ nodes.push({n, at: text.length}); text += n.nodeValue; }
+    }
+    if(!text) continue;
+    re.lastIndex = 0;
+    let m, k = 0;
+    while((m = re.exec(text))){
+      if(!m[0]){ re.lastIndex++; continue; }
+      const a = m.index, b = a + m[0].length;
+      while(k < nodes.length - 1 && nodes[k + 1].at <= a) k++;
+      let j = k; while(j < nodes.length - 1 && nodes[j + 1].at < b) j++;
+      const r = document.createRange();
+      r.setStart(nodes[k].n, a - nodes[k].at); r.setEnd(nodes[j].n, b - nodes[j].at);
+      hits.push(r);
+      if(hits.length >= FIND_MAX){ fMore = true; return hits; }
+    }
+  }
+  return hits;
+}
+const startCmp = (r, at) => { try{ return r.compareBoundaryPoints(Range.START_TO_START, at); }catch(e){ return 1; } };
+function firstIdx(test){   // test가 처음 참이 되는 찾은 곳(문서 순서). 없으면 맨 앞(한 바퀴 돎)
+  let lo = 0, hi = fHits.length;
+  while(lo < hi){ const mid = (lo + hi) >> 1; if(test(fHits[mid])) hi = mid; else lo = mid + 1; }
+  return lo < fHits.length ? lo : 0;
+}
+function paintFind(){
+  if(HL){
+    if(fHits.length) CSS.highlights.set('lw-find', new Highlight(...fHits)); else CSS.highlights.delete('lw-find');
+    const c = fHits[fCur];
+    if(c){ const h = new Highlight(c); h.priority = 1; CSS.highlights.set('lw-find-cur', h); } else CSS.highlights.delete('lw-find-cur');
+  }
+  const q = fIn.value, n = fHits.length;
+  fInfo.textContent = !q ? '' : n ? (fCur + 1) + '/' + n + (fMore ? '+' : '') : '없음';
+  fInfo.classList.toggle('none', !!q && !n);
+  $('#fPrev').disabled = $('#fNext').disabled = !n;
+}
+/* 지금 찾은 곳이 화면 밖(또는 가장자리)이면 화면 가운데로. 휴대폰 자판이 가린 부분은 빼고 잰다 */
+function showFind(){
+  const r = fHits[fCur]; if(!r) return;
+  const sc = $('#scroll'), box = sc.getBoundingClientRect(), vv = window.visualViewport;
+  const rs = r.getClientRects(), b = rs.length ? rs[0] : r.getBoundingClientRect();
+  const top = Math.max(box.top, vv ? vv.offsetTop : 0), bottom = Math.min(box.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
+  const pad = Math.min(60, (bottom - top) / 4);
+  if(b.top < top + pad || b.bottom > bottom - pad) sc.scrollTop += (b.top + b.bottom) / 2 - (top + bottom) / 2;
+}
+/* keep: 원고가 바뀌어(고쳐 쓰기·번개·다른 원고) 다시 찾을 때 — 지금 찾은 곳 근처를 지키고 화면은 움직이지 않는다 */
+function runFind(keep){
+  clearTimeout(fT); fT = 0;
+  const q = fIn.value, at = keep && fHits[fCur] ? fHits[fCur] : fAnchor;
+  fHits = q ? findAll(q) : [];
+  if(!fHits.length) fCur = -1;
+  else if(at) fCur = firstIdx(r => startCmp(r, at) >= 0);
+  else { const t = $('#scroll').getBoundingClientRect().top; fCur = firstIdx(r => r.getBoundingClientRect().bottom > t); }   // 커서가 없었으면 지금 보이는 데부터
+  if(!keep) showFind();
+  paintFind();
+}
+function stepFind(d){
+  if(fT) return runFind(false);   // 막 친 말이면 먼저 찾기만
+  const n = fHits.length; if(!n) return;
+  fCur = (fCur + d + n) % n;   // 하나뿐이면 화면에 다시 데려오기만
+  fAnchor = fHits[fCur].cloneRange(); fAnchor.collapse(true);
+  showFind(); paintFind();
+}
+/* 열고 닫을 때 찾기 칸이 자라는 만큼 본문을 같이 올리고(닫으면 내리고), 아래쪽 글이 제자리에 남게 한다 */
+function slideFind(open){
+  cancelAnimationFrame(fAnim);
+  const sc = $('#scroll'), fb = findbox;
+  const from = fb.hidden ? 0 : fb.offsetHeight;
+  fb.hidden = false; fb.style.height = '';
+  const full = fb.offsetHeight, to = open ? full : 0, s0 = sc.scrollTop;
+  const dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160, t0 = performance.now();
+  const end = () => { fb.style.height = ''; if(!open) fb.hidden = true; stH(); };
+  const step = now => {
+    const p = dur ? Math.min(1, (now - t0) / dur) : 1, e = 1 - Math.pow(1 - p, 3);
+    const h = from + (to - from) * e;
+    fb.style.height = h + 'px';
+    sc.scrollTop = s0 + (h - from);
+    if(p < 1) fAnim = requestAnimationFrame(step); else end();
+  };
+  fb.style.height = from + 'px';
+  fAnim = requestAnimationFrame(step);
+}
+function openFind(){
+  if(prefs.focus) setFocus(false);
+  closePops();
+  if(app.classList.contains('drawer')) drawer(false);
+  const s = getSelection(), r = s.rangeCount ? s.getRangeAt(0) : null;
+  const inPaper = r && paper.contains(r.startContainer) && paper.contains(r.endContainer);
+  const t = inPaper ? r.toString().replace(/\u00a0/g, ' ') : '';
+  const pick = t.trim() && t.length <= 80 && !/\n/.test(t);   // 본문에서 고른 말이 있으면 그 말로 찾는다
+  if(inPaper){ fAnchor = r.cloneRange(); fAnchor.collapse(true); }
+  if(pick) fIn.value = t;
+  if(findbox.hidden){
+    if(!inPaper) fAnchor = null;
+    parkCaret();
+    slideFind(true);
+    $('#findBtn').setAttribute('aria-expanded', 'true');
+    if(!fObs) fObs = new MutationObserver(() => { if(!findbox.hidden && fIn.value){ clearTimeout(fT); fT = setTimeout(() => runFind(true), 200); } });
+    fObs.observe(paper, {childList: true, subtree: true, characterData: true});
+    runFind(false);
+  } else if(pick){ parkCaret(); runFind(false); }
+  fIn.focus(); fIn.select();
+}
+/* toPaper: 지금 찾은 말을 고른 채 본문으로 돌아간다(Esc, 또는 PC에서 닫기). 휴대폰에서 닫기를 누르면 자판이 다시 올라오지 않게 그대로.
+   찾기 칸을 연 채 본문에 들어가 고쳐 쓰던 중이면(본문에 커서) 그 자리를 그대로 둔다 */
+function closeFind(toPaper){
+  if(findbox.hidden) return;
+  if(document.activeElement === paper) toPaper = false;
+  const r = fCur >= 0 ? fHits[fCur] : null;
+  clearTimeout(fT); fT = 0;
+  if(fObs) fObs.disconnect();
+  fHits = []; fCur = -1; fAnchor = null;
+  if(HL){ CSS.highlights.delete('lw-find'); CSS.highlights.delete('lw-find-cur'); }
+  $('#findBtn').setAttribute('aria-expanded', 'false');
+  const inFind = findbox.contains(document.activeElement);
+  slideFind(false);
+  if(toPaper && r && paper.contains(r.startContainer) && paper.contains(r.endContainer)){
+    parked = null;
+    paper.focus({preventScroll: true});
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  } else if(toPaper) unparkCaret(findbox);
+  else if(inFind) document.activeElement.blur();
+}
+$('#findBtn').addEventListener('mousedown', e => e.preventDefault());   // 본문에서 고른 말을 그대로 두고(그 말로 찾는다)
+$('#findBtn').onclick = () => { if(findbox.hidden) openFind(); else closeFind(matchMedia('(pointer:fine)').matches); };
+findbox.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));   // 찾을 말 칸에서 포커스를 빼지 않는다(휴대폰 자판 그대로)
+$('#fPrev').onclick = () => stepFind(-1);
+$('#fNext').onclick = () => stepFind(1);
+$('#fClose').onclick = () => closeFind(matchMedia('(pointer:fine)').matches);
+fIn.addEventListener('input', () => { clearTimeout(fT); fT = setTimeout(() => runFind(false), 120); });
+fIn.addEventListener('keydown', e => {
+  if(e.isComposing || e.keyCode === 229) return;   // 한글 조합 중의 Enter는 글자를 끝내는 데 쓴다
+  if(e.key === 'Enter'){ e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+  else if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeFind(true); }
+});
+/* 아래쪽 표시줄(과 찾기 칸) 높이를 재서 번개 단추가 그 위에 뜨게 한다(줄이 늘어도 겹치지 않게) */
+function stH(){ document.documentElement.style.setProperty('--st-h', ($('#status').offsetHeight + (findbox.hidden ? 0 : findbox.offsetHeight)) + 'px'); }
+if(window.ResizeObserver){ const ro = new ResizeObserver(stH); ro.observe($('#status')); ro.observe(findbox); }
 
 /* ---------- 키보드 · 입력 ---------- */
+const dlgOpen = () => !!document.querySelector('[role="dialog"]:not([hidden])');   // 창·시트·읽기/번역 화면
 document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
   if(mod && e.key.toLowerCase() === 's'){ e.preventDefault(); flush().then(() => Drive.soon(0)); }
+  else if(mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && !dlgOpen()){ e.preventDefault(); openFind(); }
   else if(e.key === 'Escape'){
     if(openPop){ const p = openPop; closePops(); unparkCaret(p); }
     else if(app.classList.contains('drawer')){ drawer(false); unparkCaret($('#side')); }
+    else if(!findbox.hidden) closeFind(false);   // 찾기 칸을 연 채 본문에서 Esc: 찾기 칸부터 닫는다(커서는 그 자리)
     else setFocus(!prefs.focus);
   }
 });
