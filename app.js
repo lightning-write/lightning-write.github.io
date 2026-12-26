@@ -1072,27 +1072,26 @@ function unparkCaret(from){
 let openPop = null;
 function closePops(){
   if(!openPop) return;
-  openPop.hidden = true;
+  openPop.hidden = true; $('#popScrim').hidden = true;
   const b = document.querySelector('[data-pop="' + openPop.id + '"]'); if(b) b.setAttribute('aria-expanded', 'false');
   openPop = null;
 }
+/* 메뉴는 화면 가운데에. 불러오기·저장은 아래 칸이 펼쳐진 높이로 자리를 잡아, 펼치고 접을 때 누른 단추가 움직이지 않게 한다 */
 function placePop(pop){
-  const btn = document.querySelector('[data-pop="' + pop.id + '"]'); if(!btn) return;
-  const r = btn.getBoundingClientRect();
-  if(btn.dataset.up){   // 아래쪽 표시줄의 단추: 위로 펼친다
-    pop.style.top = 'auto'; pop.style.bottom = Math.round(innerHeight - r.top + 6) + 'px';
-    pop.style.left = Math.round(Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))) + 'px';
-    return;
-  }
-  pop.style.top = Math.round(r.bottom + 6) + 'px';
-  pop.style.left = Math.round(Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))) + 'px';
+  let h = pop.offsetHeight;
+  const st = pop.querySelectorAll('.step2');
+  if(st.length && ![...st].some(x => !x.hidden)){ st[0].hidden = false; h = pop.offsetHeight; st[0].hidden = true; }
+  pop.style.top = Math.round(Math.max(12, (innerHeight - h) / 2)) + 'px';
 }
+document.querySelectorAll('.pop').forEach(p => {
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'pop-x'; x.textContent = '✕'; x.setAttribute('aria-label', '닫기'); x.onclick = () => closePops(); p.appendChild(x);
+});
 function togglePop(btn){
   const pop = document.getElementById(btn.dataset.pop);
   if(openPop === pop){ closePops(); return; }
   closePops();
   parkCaret();
-  pop.hidden = false; openPop = pop; btn.setAttribute('aria-expanded', 'true');
+  $('#popScrim').hidden = false; pop.hidden = false; openPop = pop; btn.setAttribute('aria-expanded', 'true');
   placePop(pop);
 }
 document.querySelectorAll('[data-pop]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); togglePop(b); }));
@@ -1115,8 +1114,8 @@ function setPlace(pop, place){
 for(const [btn, id] of [['#openBtn', 'openPop'], ['#exportBtn', 'exportMenu']]){
   const pop = document.getElementById(id);
   pop.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => {
-    if(id === 'exportMenu' && b.dataset.place === 'drive' && !driveReady()) return;
-    setPlace(pop, b.dataset.place);
+    if(id === 'exportMenu' && b.dataset.place === 'drive' && b.getAttribute('aria-pressed') !== 'true' && !driveReady()) return;
+    setPlace(pop, b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.place);   // 다시 누르면 접힌다
   }));
   $(btn).addEventListener('click', () => setPlace(pop, pop.querySelector('[data-place="drive"]').hidden ? 'device' : ''));   // 드라이브 설정이 없으면 고를 것이 없으니 바로 다음
 }

@@ -122,14 +122,22 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #lh{width:90px;accent-color:var(--accent)}
 #indent{accent-color:var(--accent)}
 
-#exportMenu{position:fixed;z-index:40;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:6px;display:flex;flex-direction:column;min-width:220px}
 #exportMenu button{border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:6px}
 #exportMenu button:hover{background:var(--hover)}
 #exportMenu small{display:block;color:var(--muted);font-size:11.5px}
 .mh{padding:6px 10px 2px;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.02em}
 .mh small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;letter-spacing:0;margin-top:1px}
 /* 불러오기·저장: 어디(이 기기·드라이브) → 무엇으로. 동그란 아이콘 */
-#openPop,#exportMenu{width:min(300px,calc(100vw - 16px))}
+#openPop,#exportMenu{width:min(320px,calc(100vw - 24px))}
+/* 메뉴는 모두 화면 가운데 창으로. 위 자리는 app.js placePop이 잡는다 */
+.pop{left:50%;transform:translateX(-50%);border-radius:12px;padding:10px;max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.pop[hidden]{display:none}
+#fmtPop,#modePop{width:min(340px,calc(100vw - 24px))}
+.pop > .mh:first-of-type{padding-right:40px;font-size:14px}
+#exportMenu .pop-x,.pop-x{position:absolute;top:8px;right:8px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:14px;line-height:1;text-align:center;cursor:pointer}
+.pop-x:hover{background:var(--hover)}
+#popScrim{position:fixed;inset:0;z-index:39;background:var(--scrim)}
+#popScrim[hidden]{display:none}
 .pks{display:flex;justify-content:space-evenly;gap:4px;padding:6px 4px}
 .pks[hidden]{display:none}
 .pks.step2{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
@@ -337,11 +345,11 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .band-tx b{color:var(--ink);font-weight:500}
 .band-gap{color:var(--muted);font-style:italic}
 /* 시트(오른쪽에서 나오는 창) */
-.sheet{position:fixed;inset:0;z-index:50;display:flex;justify-content:flex-end;background:var(--scrim)}
-.sheet-box{background:var(--paper);color:var(--ink);width:min(580px,100%);height:100%;display:flex;flex-direction:column;box-shadow:0 0 32px rgba(0,0,0,.2);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:var(--scrim);padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.sheet-box{background:var(--paper);color:var(--ink);width:min(580px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .sheet-head{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line);flex:none}
 .sheet-head h2{font-size:15px;margin:0;font-weight:600;flex:1}
-.sheet-body{flex:1;min-height:0;overflow:auto;padding:16px 18px 28px;overscroll-behavior:contain}
+.sheet-body{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 18px 28px;overscroll-behavior:contain}
 .sheet-foot{flex:none;display:flex;justify-content:space-between;gap:8px;padding:10px 18px;border-top:1px solid var(--line);background:var(--chrome)}
 .sheet .hint{padding:0}
 .sheet textarea{color:var(--ink)}
@@ -514,7 +522,6 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .tl-btns{margin-left:auto;display:flex;gap:2px}
 .tl-meta button{font-size:12px;padding:2px 8px;color:var(--muted)}
 /* ---------- 번역 모드 (translate.js) ---------- */
-#openPop{max-height:calc(100dvh - 90px);overflow:auto}
 .lib-row{display:flex;align-items:center;gap:2px}
 .lib-row .mi{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .lib-row .mi b{font-weight:400;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -539,7 +546,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .tr-br{display:none}
 .tr-fs button{min-width:38px}
 #trEdit[aria-pressed="true"],#trAll[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.tr-menu{position:absolute;z-index:5;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:6px;min-width:240px;max-width:calc(100vw - 16px)}
+.tr-menu{position:fixed;z-index:5;left:50% !important;top:50% !important;right:auto !important;bottom:auto !important;transform:translate(-50%,-50%);background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 0 0 100vmax var(--scrim);padding:10px;width:min(320px,calc(100vw - 24px))}
 .tr-menu[hidden]{display:none}
 .tr-menu .mi:disabled{opacity:.45;cursor:default}
 #trScroll{flex:1;min-height:0;overflow:auto;padding:0 20px;outline:none;overscroll-behavior:contain}
@@ -753,7 +760,9 @@ button.danger:disabled{opacity:.4}
     </div>
   </header>
 
-  <div id="fmtPop" class="pop" hidden>
+  <div id="popScrim" hidden></div>
+  <div id="fmtPop" class="pop" role="dialog" aria-label="서식" hidden>
+    <div class="mh">서식</div>
     <label class="pop-row">글꼴 <select id="font" aria-label="글꼴">
         <option value="'KoPub Batang','KoPubBatang Light','KoPub바탕체 Light',serif" data-w="KoPubBatang Light" data-wk="KoPub바탕체 Light">코펍 바탕</option>
         <option value="'Noto Serif KR',serif" data-w="Noto Serif KR" data-wk="Noto Serif KR">본명조</option>
