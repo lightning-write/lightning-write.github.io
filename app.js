@@ -1107,6 +1107,19 @@ const popResize = () => {
 window.addEventListener('resize', popResize);
 if(window.visualViewport) visualViewport.addEventListener('resize', popResize);
 const closeMenu = closePops;
+/* 불러오기·저장 메뉴: 어디(이 기기·드라이브)를 고르면 그 아래에 다음 아이콘이 나온다. 메뉴를 열 때마다 처음부터 */
+function setPlace(pop, place){
+  pop.querySelectorAll('[data-place]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === place)));
+  pop.querySelectorAll('.step2').forEach(x => { x.hidden = x.dataset.for !== place; });
+}
+for(const [btn, id] of [['#openBtn', 'openPop'], ['#exportBtn', 'exportMenu']]){
+  const pop = document.getElementById(id);
+  pop.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => {
+    if(id === 'exportMenu' && b.dataset.place === 'drive' && !driveReady()) return;
+    setPlace(pop, b.dataset.place);
+  }));
+  $(btn).addEventListener('click', () => setPlace(pop, pop.querySelector('[data-place="drive"]').hidden ? 'device' : ''));   // 드라이브 설정이 없으면 고를 것이 없으니 바로 다음
+}
 
 /* ---------- 글자 크기: 슬라이더 하나 ----------
    글을 고른 채 서식을 열면 고른 부분만, 아니면 원고 전체(이 기기 설정)를 바꾼다.
@@ -1556,7 +1569,7 @@ const Drive = (() => {
   };
   /* ---- 드라이브에서 파일 열기: 드라이브 전체를 읽기 전용으로 훑어 HWP·HWPX·TXT·백업(.json)을 보여 준다 ---- */
   const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import', pickCb = null;   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: EPUB↔원고로 바꾸기, translate: 번역 모드, mat: 스토밍 자료(글·그림, pickCb가 받음)
+  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import', pickCb = null;   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: 전자책·오디오북에 작품으로 더하기(pickCb가 받음), translate: 번역 모드, mat: 스토밍 자료(글·그림, pickCb가 받음)
   const GDOC = 'application/vnd.google-apps.document', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const savedRo = lsGet('ro', null);
   if(savedRo && savedRo.exp > Date.now()) ro = savedRo;
@@ -1564,10 +1577,10 @@ const Drive = (() => {
   const isImg = f => /^image\//.test(f.mimeType || '') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || '');
   const okExt = f => pickMode === 'mat' ? (f.mimeType === GDOC || isImg(f) || /\.(hwp|hwpx|docx|txt|md|pdf|epub)$/i.test(f.name || ''))
     : pickMode === 'read' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|pdf|epub)$/i.test(f.name || ''))
-    : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt)$/i.test(f.name || ''))
+    : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf)$/i.test(f.name || ''))
     : pickMode === 'translate' ? (f.mimeType === GDOC || /\.(epub|pdf|txt|docx|hwp|hwpx)$/i.test(f.name || ''))
     : (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf|json)$/i.test(f.name || ''));
-  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 전자책으로', 'HWP·HWPX·DOCX·TXT·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서'], mat: ['드라이브에서 자료 붙이기', '글 파일·그림']};
+  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 작품 더하기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서'], mat: ['드라이브에서 자료 붙이기', '글 파일·그림']};
   const dlg = $('#drvDlg'), dlgList = $('#drvList'), dlgMsg = $('#drvMsg'), dlgQ = $('#drvQ');
   const fmtSize = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
   const fmtDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
@@ -1615,7 +1628,7 @@ const Drive = (() => {
       closePick();
       if(mode === 'mat'){ if(cb) await cb([file]); }
       else if(mode === 'read') await window.__books.readFile(file, f.name);
-      else if(mode === 'convert') await window.__books.docsToEpub([file], 'drive');
+      else if(mode === 'convert'){ if(cb) await cb([file]); }
       else if(mode === 'translate') await window.__tr.openFile(file);
       else await importFiles([file], 'drive');
     }catch(e){ dlgMsg.textContent = e.code === 'network' ? '인터넷에 연결되어 있지 않습니다.' : e.code === 'http' && e.status === 403 ? '이 파일은 받을 수 없습니다 (구글 문서는 10MB까지).' : '파일을 가져오지 못했습니다.'; }
@@ -1638,9 +1651,8 @@ const Drive = (() => {
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && !dlg.hidden){ closePick(); e.stopPropagation(); } }, true);
   $('#opDrive').onclick = () => setTimeout(() => pick('import'), 0);
   $('#readDrive').onclick = () => setTimeout(() => pick('read'), 0);
-  $('#convDrive').onclick = () => setTimeout(() => pick('convert'), 0);
   $('#trDrive').onclick = () => setTimeout(() => pick('translate'), 0);
-  if(!CID){ $('#opDrive').hidden = true; $('#readDrive').hidden = true; $('#convDrive').hidden = true; $('#trDrive').hidden = true; }
+  if(!CID) for(const id of ['opDrv', 'svDrv', 'epAddDrv', 'ttsAddDrv']) $('#' + id).hidden = true;
   /* 읽기 전용 권한: 한 시간 동안 이 기기에 기억해 둔다 */
   async function roAsk(){
     if(roOk()) return true;
@@ -1722,6 +1734,7 @@ const Drive = (() => {
     lib: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, ensureLib, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
     mats: {ready: () => !!CID && wanted && tokenOk() && navigator.onLine !== false, folder: ensureMats, find, patch, upload: uploadBig, media, forget: () => { folders = null; }},
     pickMat: cb => pick('mat', cb),
+    pickWork: cb => pick('convert', cb),
     connected: () => !!CID && wanted && tokenOk(),
     /* 드라이브의 원고(동기화 자료)와 이 앱이 만든 한글 파일을 모두 휴지통으로. 휴지통에서 30일 동안 되살릴 수 있다 */
     async wipe(){
@@ -1774,6 +1787,7 @@ const Reset = (() => {
     try{
       await DB.clear();
       try{ indexedDB.deleteDatabase('wongo-tr'); }catch(e){}   // 번역 모드가 보관한 책과 번역
+      if(window.__tts) await window.__tts.forgetSrc();   // 오디오북에 묶어 둔 작품 글
       try{ indexedDB.deleteDatabase('wongo-mats'); }catch(e){}   // 스토밍 자료(드라이브에서 다시 받음)
       const keep = new Set();
       if(keepDrive) ['token', 'drive-on'].forEach(k => keep.add(LS + k));

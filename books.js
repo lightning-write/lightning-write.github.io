@@ -951,7 +951,7 @@ async function isEpub(f){
   try{ const z = await Hangul.unzip(await f.arrayBuffer()); const m = await z.text('mimetype'); return !!m && m.trim() === 'application/epub+zip'; }catch(e){ return false; }
 }
 $('#readIn').onchange = () => { const f = $('#readIn').files[0]; $('#readIn').value = ''; if(f) readFile(f); };
-for(const id of ['readBtn', 'convBtn']) $('#' + id).addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#' + $('#' + id).getAttribute('for')).click(); } });
+for(const id of ['readBtn', 'epAddDev', 'ttsAddDev']) $('#' + id).addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#' + $('#' + id).getAttribute('for')).click(); } });
 
 /* ================= 표지 그리기 (1200×1600) =================
    밝은 종이색 바탕 + 먹색 큰 덩어리(겹친 능선과 달). 제목은 세로쓰기, 작가 이름은 붉은 낙관.
@@ -1190,7 +1190,8 @@ const same = (a, b) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
 /* 한 편: 창의 제목 칸이 그 글의 제목. 여러 편: 제목 칸은 책 제목, 작품마다 제목 칸(d.name) */
 function docTitle(d){ return $('#epTitle').value.trim() || d.stem; }
 const docParas = d => $('#epFirst').checked ? dropFirst(d.paras) : d.paras;
-const workName = d => (d.first && d.first.length <= 30) ? d.first : (d.title || d.stem);
+/* 작품 제목: 첫 줄이 제목처럼 보이면 첫 줄. 장 제목(「제1장」)이나 문장(마침표·따옴표로 끝남)이면 원고 제목·파일 이름 */
+const workName = d => { const p = d.paras.find(x => paraText(x).trim()); return d.first && d.first.length <= 30 && !(p && isChap(p)) && !/[.?!。…⋯”"’']$/.test(d.first) ? d.first : (d.title || d.stem); };
 const workParas = d => $('#epFirst').checked && d.first && same(d.first, d.name.trim() || d.stem) ? dropFirst(d.paras) : d.paras;
 const charsOf = paras => paras.reduce((s, p) => s + paraText(p).replace(/\s/g, '').length, 0);
 let pvT = null;
@@ -1198,7 +1199,7 @@ function preview(){
   clearTimeout(pvT);
   pvT = setTimeout(async () => {
     if(!job) return;
-    const full = document.createElement('canvas'), title = job.many ? $('#epTitle').value.trim() : docTitle(job.docs[0]), mark = await loadMark();
+    const full = document.createElement('canvas'), title = job.many || !job.docs.length ? $('#epTitle').value.trim() : docTitle(job.docs[0]), mark = await loadMark();
     if(job.img) drawImageCover(full, job.img);
     else { await coverFonts(title); if(!job) return; drawCover(full, title, mark, job.seed); }
     const pv = $('#epCv'); pv.getContext('2d').drawImage(full, 0, 0, pv.width, pv.height);
@@ -1211,6 +1212,69 @@ function setDest(d){
   $('#epGo').textContent = (job.many ? '한 권으로 ' : 'EPUB ') + (job.dest === 'drive' ? '드라이브에 저장' : '만들기');
 }
 document.querySelectorAll('[data-dest]').forEach(b => { b.onclick = () => setDest(b.dataset.dest); });
+/* 작품 목록(전자책·오디오북 창이 함께 씀): 여러 편이면 제목 칸·순서·빼기, 한 편이면 이름과 빼기 */
+function drawWorks(ol, docs, busy, onName, onMove){
+  const many = docs.length > 1; ol.innerHTML = '';
+  docs.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<div class="ep-wrow">' + (many ? '<input class="ep-in ep-wt" type="text" autocomplete="off"><button type="button" class="ghost ep-wb" data-a="up" aria-label="위로">↑</button><button type="button" class="ghost ep-wb" data-a="down" aria-label="아래로">↓</button>' : '<span class="ep-one"></span>') + '<button type="button" class="ghost ep-wb" data-a="del" aria-label="빼기">✕</button></div><small class="hint"></small>';
+    if(many){
+      const inp = li.querySelector('input');
+      inp.value = x.name; inp.setAttribute('aria-label', (i + 1) + '번째 작품 제목');
+      inp.oninput = () => { x.name = inp.value; onName(); };
+      li.querySelector('[data-a="up"]').disabled = i === 0;
+      li.querySelector('[data-a="down"]').disabled = i === docs.length - 1;
+    } else li.querySelector('.ep-one').textContent = x.stem;
+    li.querySelector('small').textContent = (many && x.stem !== x.name ? x.stem + ' · ' : '') + charsOf(x.paras).toLocaleString() + '자' + (x.from ? ' · ' + x.from : '');
+    li.querySelectorAll('.ep-wb').forEach(b => b.onclick = () => {
+      if(busy()) return;
+      const a = b.dataset.a, j = a === 'up' ? i - 1 : i + 1;
+      if(a === 'del') docs.splice(i, 1); else [docs[i], docs[j]] = [docs[j], docs[i]];
+      onMove();
+      const nb = ol.children[a === 'del' ? Math.min(i, docs.length - 1) : j];
+      if(nb) (nb.querySelector('[data-a="' + a + '"]:not(:disabled)') || nb.querySelector('button:not(:disabled)')).focus();
+    });
+    ol.appendChild(li);
+  });
+}
+/* 「원고 목록에서」 고르기: 고르면 그 원고를 작품으로 */
+async function fillMsSelect(sel, onPick){
+  const all = (await W.DB.all()).filter(r => !r.deleted && !r.trashed && r.chars).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  sel.innerHTML = ''; sel.add(new Option('+ 원고 목록', ''));
+  for(const r of all) sel.add(new Option(r.title || '제목 없는 원고', r.id));
+  sel.hidden = !all.length;
+  sel.onchange = async () => { const id = sel.value; sel.value = ''; const d = id && await msDoc(id); if(d) onPick([d]); };
+}
+/* 원고 한 편을 작품으로(지금 열린 원고는 화면의 글 그대로). 글이 없으면 null */
+async function msDoc(id){
+  const c = W.cur(); let title, root;
+  if(c && c.id === id){ await W.flush(); title = W.titleVal(); root = paper; }
+  else { const r = await W.DB.get(id); if(!r || r.deleted) return null; title = r.title || '제목 없는 원고'; root = document.createElement('div'); root.innerHTML = r.html || ''; }
+  const paras = W.paragraphs(root);
+  if(!paras.some(p => paraText(p).trim())) return null;
+  return {ms: id, key: id, stem: title, title, paras, first: firstLine(paras)};
+}
+/* 어떤 파일이든 작품으로: 한글·워드·텍스트, 그리고 글을 뽑아 EPUB·PDF. 못 읽은 파일은 알리고 뺀다 */
+async function readDocs(fs){
+  const docs = [], bad = [];
+  toast('글을 읽는 중…', 60000);
+  for(const f of fs){
+    try{
+      const book = await isBookFile(f), stem = stemOf(f.name).replace(/\.docx$/i, '');
+      let paras, title, from;
+      if(book){
+        const isPdf = (await sniff(f)) === 'pdf';
+        const bk = isPdf ? await pdfBook(f, (i, n) => { if(n > 20 && i % 10 === 0) toast('PDF에서 글을 뽑는 중… ' + i + ' / ' + n + '쪽', 60000); }) : await epubBook(f);
+        paras = bk.paras.map(p => ({runs: p.runs, chap: !!p.chap})); title = bk.title; from = isPdf ? 'PDF에서 뽑은 글이라 문단 나눔이 다를 수 있음' : 'EPUB에서 글만 옮김(그림은 빠짐)';
+      } else paras = await readTextDoc(f);
+      if(!paras.some(p => paraText(p).trim())) throw new Error('empty');
+      docs.push({key: 'conv:' + stem, stem, title, paras, from, first: firstLine(paras)});
+    }catch(e){ bad.push(f.name + ': ' + errText(e)); }
+  }
+  $('#toast').hidden = true;
+  if(bad.length) toast((docs.length ? '뺀 파일 ' + bad.length + '개 — ' : '') + bad[0], 9000);
+  return docs;
+}
 /* 한 편 ↔ 여러 편 화면. 바뀔 때 제목 칸의 뜻(글 제목 ↔ 책 제목)도 바꿔 담는다 */
 function renderJob(){
   const many = job.docs.length > 1, d = job.docs[0];
@@ -1219,60 +1283,42 @@ function renderJob(){
     else { job.book = $('#epTitle').value.trim(); $('#epTitle').value = d.name; $('#epFirst').checked = !!d.first && same(d.first, d.name); }
     job.many = many;
   }
-  $('#epWhat').textContent = many ? '작품 ' + job.docs.length + '편을 한 권의 전자책으로 묶습니다. 차례·작품 순서대로 실립니다.' : job.what;
+  $('#epWhat').textContent = many ? '작품 ' + job.docs.length + '편을 한 권으로 묶습니다.' : d ? '한 편을 전자책으로 만듭니다. 작품을 더하면 한 권으로 묶습니다.' : '이 기기나 드라이브의 파일, 원고 목록에서 골라 더하세요.';
   $('#epTitleL').textContent = many ? '책 제목' : '제목';
   $('#epTitle').placeholder = many ? '소설집·자료집 제목' : '';
   $('#epTitle').setAttribute('aria-label', many ? '책 제목' : '제목');
-  $('#epWorksBox').hidden = !many;
-  $('#epFirstBox').hidden = !many && !d.first;
+  $('#epFirstBox').hidden = !many && !(d && d.first);
   $('#epFirst').parentNode.lastChild.textContent = many ? ' 작품 첫 줄이 작품 제목과 같으면 본문에서 뺍니다' : ' 원고 첫 줄은 제목이라 본문에서 뺍니다';
   $('#epCoverNote').textContent = many ? '무작위 색 바탕에 책 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.' : '무작위 색 바탕에 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.';
-  const ol = $('#epWorks'); ol.innerHTML = '';
-  if(many) job.docs.forEach((x, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = '<div class="ep-wrow"><input class="ep-in ep-wt" type="text" autocomplete="off"><button type="button" class="ghost ep-wb" data-a="up" aria-label="위로">↑</button><button type="button" class="ghost ep-wb" data-a="down" aria-label="아래로">↓</button><button type="button" class="ghost ep-wb" data-a="del" aria-label="빼기">✕</button></div><small class="hint"></small>';
-    const inp = li.querySelector('input');
-    inp.value = x.name; inp.setAttribute('aria-label', (i + 1) + '번째 작품 제목');
-    inp.oninput = () => { x.name = inp.value; $('#epMsg').textContent = ''; };
-    li.querySelector('small').textContent = x.stem + ' · ' + charsOf(x.paras).toLocaleString() + '자';
-    li.querySelector('[data-a="up"]').disabled = i === 0;
-    li.querySelector('[data-a="down"]').disabled = i === job.docs.length - 1;
-    li.querySelectorAll('.ep-wb').forEach(b => b.onclick = () => {
-      if(job.busy) return;
-      const a = b.dataset.a, j = a === 'up' ? i - 1 : i + 1;
-      if(a === 'del') job.docs.splice(i, 1); else { [job.docs[i], job.docs[j]] = [job.docs[j], job.docs[i]]; }
-      renderJob(); preview();
-      const nb = $('#epWorks').children[a === 'del' ? Math.min(i, job.docs.length - 1) : j];
-      if(nb && job.many) nb.querySelector('[data-a="' + (a === 'del' ? 'del' : a) + '"]:not(:disabled), input').focus();
-    });
-    ol.appendChild(li);
-  });
-  $('#epAddDrv').hidden = $('#convDrive').hidden;
+  drawWorks($('#epWorks'), job.docs, () => !job || job.busy, () => { $('#epMsg').textContent = ''; }, () => { if(!job.docs.length) $('#epTitle').value = ''; renderJob(); preview(); });
+  $('#epWorksN').textContent = many ? '이 순서로 실립니다' : job.docs.length ? '' : '책에 실을 글을 더해 주세요';
+  $('#epGo').disabled = !job.docs.length;
   setDest(job.dest);
 }
-function openEpub(docs, what, dest){
-  docs.forEach(d => { d.name = docs.length === 1 ? (d.title || d.stem) : workName(d); });
-  job = {docs, seed: Math.floor(Math.random() * 1e9), img: null, busy: false, dest: 'device', what, book: '', many: docs.length > 1};   // 표지 색은 열 때마다 새로
-  const one = docs.length === 1, d = docs[0];
-  $('#epTitle').value = one ? d.name : '';
-  $('#epFirst').checked = one ? (!!d.first && same(d.first, d.name)) : true;
+function setOne(d){ d.name = d.title || d.stem; $('#epTitle').value = d.name; $('#epFirst').checked = !!d.first && same(d.first, d.name); }
+function openEpub(docs){   // 지금 원고 한 편으로 시작하거나, 빈 채로
+  job = {docs, seed: Math.floor(Math.random() * 1e9), img: null, busy: false, dest: 'device', book: '', many: false};   // 표지 색은 열 때마다 새로
+  $('#epTitle').value = ''; $('#epFirst').checked = false;
+  if(docs.length) setOne(docs[0]);
   $('#epAuto').hidden = true; $('#epAgain').hidden = false;
-  $('#epMsg').textContent = ''; $('#epGo').disabled = false;
+  $('#epMsg').textContent = '';
   $('#epDestBox').hidden = !W.Drive.enabled();
-  job.dest = dest;
-  renderJob();
+  renderJob(); fillMsSelect($('#epAddMs'), addDocs);
   W.closePops(); if(narrow()) $('#app').classList.remove('drawer');
   $('#epubDlg').hidden = false;
   renderMark(); preview(); markSync(true);
 }
-/* 창이 열린 채로 작품을 더한다(이 기기·드라이브) */
+/* 창이 열린 채로 작품을 더한다(이 기기·드라이브·원고 목록) */
 function addDocs(docs){
-  if(!job || job.busy) return;
+  if(!job || job.busy || !docs.length) return;
+  const was = job.docs.length;
   docs.forEach(d => { d.name = workName(d); });
   job.docs.push(...docs);
+  if(!was && docs.length === 1) setOne(docs[0]);
   $('#epMsg').textContent = '';
   renderJob(); preview();
 }
+async function addFiles(fs){ const j = job, docs = await readDocs(fs); if(job === j) addDocs(docs); }
 function closeEpub(){ $('#epubDlg').hidden = true; job = null; }
 $('#epClose').onclick = closeEpub;
 $('#epubDlg').addEventListener('click', e => { if(e.target.id === 'epubDlg') closeEpub(); });
@@ -1303,9 +1349,8 @@ $('#epFirst').onchange = () => {
 $('#epAgain').onclick = () => { if(job){ job.seed++; preview(); } };
 $('#epAuto').onclick = () => { if(job){ job.img = null; $('#epAuto').hidden = true; $('#epAgain').hidden = false; preview(); } };
 $('#epPick').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#coverIn').click(); } });
-$('#epAddDev').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#epAddIn').click(); } });
-$('#epAddIn').onchange = () => { const fs = [...$('#epAddIn').files]; $('#epAddIn').value = ''; if(fs.length) docsToEpub(fs, 'device'); };
-$('#epAddDrv').onclick = () => $('#convDrive').click();
+$('#epAddIn').onchange = () => { const fs = [...$('#epAddIn').files]; $('#epAddIn').value = ''; if(fs.length) addFiles(fs); };
+$('#epAddDrv').onclick = () => { if(job && !job.busy) W.Drive.pickWork(addFiles); };
 $('#coverIn').onchange = () => {
   const f = $('#coverIn').files[0]; $('#coverIn').value = ''; if(!f || !job) return;
   const u = URL.createObjectURL(f), im = new Image();
@@ -1314,7 +1359,7 @@ $('#coverIn').onchange = () => {
   im.src = u;
 };
 $('#epGo').onclick = async () => {
-  if(!job || job.busy) return;
+  if(!job || job.busy || !job.docs.length) return;
   const many = job.many, book = $('#epTitle').value.trim(), mark = await loadMark();
   if(many && !book){ $('#epMsg').textContent = '책 제목을 적어 주세요. 표지와 첫 화면에 들어갑니다.'; $('#epTitle').focus(); return; }
   if(many){
@@ -1354,38 +1399,8 @@ $('#epGo').onclick = async () => {
     if(job === j){ j.busy = false; $('#epGo').disabled = false; $('#epMsg').textContent = e && e.message === 'empty' ? '본문에 글이 없습니다.' : e && e.code ? W.Drive.errorText(e) : 'EPUB을 만들지 못했습니다. 다시 눌러 주세요.'; }
   }
 };
-async function epubFromMs(dest){
-  W.closePops(); if(dest === 'drive' && !W.driveReady()) return;
-  await W.flush();
-  const paras = W.paragraphs(paper), title = W.titleVal();
-  if(!paras.some(p => paraText(p).trim())){ toast('원고에 글이 없습니다', 4000); return; }
-  openEpub([{key: W.cur().id, stem: title, title, paras, first: firstLine(paras)}], '지금 원고를 전자책으로 만듭니다.', dest);
-}
-$('#exEpub').onclick = () => epubFromMs('device');
-$('#dvEpub').onclick = () => epubFromMs('drive');
-/* 저장 메뉴 「문서를 전자책으로」: HWP·HWPX·DOCX·TXT 파일을 원고로 만들지 않고 바로 EPUB으로. 여러 편이면 한 권으로 묶는다(소설집·자료집).
-   전자책 창이 열려 있으면 그 책에 작품으로 더한다. from: 'device' | 'drive' (저장할 곳의 처음 값). EPUB·PDF를 원고로 여는 일은 편집 모드가 맡는다 */
-async function docsToEpub(fs, from){
-  W.closePops();
-  const adding = !!job && !$('#epubDlg').hidden;
-  const docs = [], bad = [];
-  toast('문서를 읽는 중…', 20000);
-  for(const f of fs){
-    if(await isBookFile(f)){ bad.push(f.name + ': EPUB·PDF는 전자책으로 바꿀 문서가 아닙니다. 고치려면 편집 모드로 여세요'); continue; }
-    try{
-      const paras = await readTextDoc(f);
-      if(!paras.some(p => paraText(p).trim())) throw new Error('empty');
-      const stem = stemOf(f.name).replace(/\.docx$/i, '');
-      docs.push({key: 'conv:' + stem, stem, paras, first: firstLine(paras)});
-    }catch(e){ bad.push(f.name + ': ' + errText(e)); }
-  }
-  $('#toast').hidden = true;
-  if(!docs.length){ toast(bad[0] || '읽을 수 있는 문서가 없습니다', 9000); return; }
-  if(bad.length) toast('뺀 파일 ' + bad.length + '개 — ' + bad[0], 9000);
-  if(adding) addDocs(docs);
-  else openEpub(docs, '「' + docs[0].stem + '」을(를) 전자책으로 바꿉니다.', from);
-}
-$('#convIn').onchange = () => { const fs = [...$('#convIn').files]; $('#convIn').value = ''; if(fs.length) docsToEpub(fs, 'device'); };
+/* 저장 메뉴 「전자책으로 발행」: 한 편이든 여러 편이든, 어떤 파일이든 한 권으로. 지금 원고에 글이 있으면 첫 작품으로 넣어 둔다(빼도 됨) */
+$('#pubEpub').onclick = async () => { W.closePops(); const c = W.cur(), d = c && await msDoc(c.id); openEpub(d ? [d] : []); };
 
 /* ================= PDF 파일 (pdfout.js) ================= */
 async function pdfOut(){
@@ -1405,7 +1420,7 @@ $('#dvPdf').onclick = async () => { W.closePops(); if(!W.driveReady()) return; c
 window.addEventListener('keydown', e => {
   const reading = !rd.el.hidden, making = !$('#epubDlg').hidden;
   if(!reading && !making) return;
-  if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); if(making) closeEpub(); else if(rd.el.classList.contains('full')) rdSetFull(false); else rdClose(); return; }
+  if(e.key === 'Escape'){ if(!$('#drvDlg').hidden) return; e.preventDefault(); e.stopPropagation(); if(making) closeEpub(); else if(rd.el.classList.contains('full')) rdSetFull(false); else rdClose(); return; }
   if(reading && !making && /^f$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); e.stopPropagation(); rdSetFull(!rd.el.classList.contains('full')); return; }
   if(reading && !making && !e.ctrlKey && !e.metaKey && !e.altKey){   // 쪽 넘기기
     const k = e.key, next = k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey), prev = k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey);
@@ -1417,5 +1432,5 @@ window.addEventListener('keydown', e => {
   }
 }, true);
 
-window.__books = {pageMarks, readTextDoc, buildEpub, buildBook, drawCover, coverColors, contrast, readFile, docsToEpub, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
+window.__books = {pageMarks, readTextDoc, buildEpub, buildBook, drawCover, coverColors, contrast, readFile, readDocs, msDoc, workName, drawWorks, fillMsSelect, same, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
 })();

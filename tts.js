@@ -438,6 +438,8 @@ function setUi(){
   $('#ttsVoice').disabled = busy; $('#ttsSpeed').disabled = busy;
   document.querySelectorAll('[data-tstep]').forEach(b => b.disabled = busy);
   $('#ttsTry').disabled = busy; $('#ttsSel').disabled = busy || !selText();
+  $('#ttsTitle').disabled = busy; $('#ttsAddIn').disabled = busy; $('#ttsAddDrv').disabled = busy; $('#ttsAddMs').disabled = busy; $('#ttsLast').disabled = busy; $('#ttsAll').disabled = busy;
+  document.querySelectorAll('#ttsWorks input').forEach(x => { x.disabled = busy; });
   updateGo();
 }
 function updateGo(){
@@ -451,21 +453,62 @@ function play(blob, what){
   audioUrl = URL.createObjectURL(blob); a.src = audioUrl; $('#ttsResult').hidden = false; $('#ttsNow').textContent = what;
   return a;
 }
+/* ================= 책: 한 편이든 여러 편이든, 어떤 파일이든 =================
+   docs는 전자책 창과 같은 작품들(books.js). 한 편이면 전처럼 그 원고의 오디오북(번호 = 원고 id), 파일이나 여러 편이면 번호 = 책 제목의 SHA-1.
+   여러 편이나 파일로 짠 책은 meta 'src'에 하나 남겨 두어, 나중에 「지난번 책」으로 나머지 장을 이어 만든다(원고는 번호만 두고 열 때 새로 읽음) */
+const B = window.__books;
+let book = {docs: [], title: ''}, drawN = 0;
+const many = () => book.docs.length > 1;
+const bookTitle = () => (many() ? book.title.trim() : book.docs[0] ? book.docs[0].name : '') || '제목 없는 책';
+const bookId = async () => !many() && book.docs[0] && book.docs[0].ms ? book.docs[0].ms : 'bk-' + (await sha1(bookTitle())).slice(0, 24);
+function bookChapters(){
+  if(!many()) return book.docs[0] ? chaptersOf(book.docs[0].paras, bookTitle()) : [];
+  const out = [];
+  for(const d of book.docs){
+    const name = d.name.trim() || d.stem, chs = chaptersOf(d.paras, name); if(!chs.length) continue;
+    const f = chs[0].items[0];   // 작품이 바뀌는 것이 들리게 작품 제목을 먼저 읽는다(첫 줄이 제목이면 그 줄을 제목으로)
+    if(f.t && B.same(f.t, name)) f.kind = 'h'; else chs[0].items.unshift({kind: 'h', t: name});
+    chs[0].chars = charsOf(chs[0].items);
+    if(chs.length > 1) chs.forEach(c => { c.title = B.same(c.title, name) ? name : name + ' · ' + c.title; }); else chs[0].title = name;
+    out.push(...chs);
+  }
+  out.forEach((c, i) => { c.idx = i; });
+  return out;
+}
+const saveSrc = id => iput('meta', 'src', {id, title: book.title, name: bookTitle(), docs: book.docs.map(d => d.ms ? {ms: d.ms, name: d.name} : {key: d.key, stem: d.stem, name: d.name, title: d.title, first: d.first, from: d.from, paras: d.paras})}).catch(() => {});
+async function readMs(docs){   // 원고는 지금 글로 다시 읽는다. 지운 원고는 빠진다
+  const out = [];
+  for(const d of docs){ if(!d.ms){ out.push(d); continue; } const x = await B.msDoc(d.ms); if(x){ x.name = docs.length > 1 ? d.name : x.title; out.push(x); } }
+  return out;
+}
+async function loadSrc(src){ book = {title: src.title, docs: await readMs(src.docs)}; }
+function drawBook(){
+  B.drawWorks($('#ttsWorks'), book.docs, () => !!run, rerender, () => { drawBook(); renderBook(); });
+  $('#ttsTitleBox').hidden = !many();
+  if($('#ttsTitle').value !== book.title) $('#ttsTitle').value = book.title;
+  setUi();
+}
+async function addWorks(docs){
+  if(run || !docs.length) return;
+  const was = book.docs.length;
+  docs.forEach(d => { d.name = was + docs.length > 1 ? B.workName(d) : (d.title || d.stem); });
+  book.docs.push(...docs); drawBook(); await renderBook();
+}
 async function renderBook(){
-  const c = W.cur(); if(!c) return;
-  const S = curS(), title = W.titleVal() || '제목 없는 원고';
-  const chs = chaptersOf(W.paragraphs(paper), title);
+  const my = ++drawN, S = curS(), title = bookTitle(), id = await bookId(), chs = bookChapters(), c = {id};
+  if(book.docs.length && (many() || !book.docs[0].ms) && (!many() || book.title.trim())) await saveSrc(id);
   const [rec, keys] = await Promise.all([iget('books', c.id).catch(() => null), ikeys('chunks').catch(() => [])]);
-  const have = new Set(keys), old = view && view.msId === c.id ? view.chs : [];
+  const have = new Set(keys), old = view ? view.chs : [];
   for(const ch of chs){
     Object.assign(ch, await planOf(ch.items, S));
     const ks = ch.steps.filter(s => s.k), miss = ks.filter(s => !have.has(s.k));
     ch.total = ks.length; ch.have = ks.length - miss.length; ch.needChars = miss.reduce((a, s) => a + s.t.length, 0);
     ch.built = rec && rec.built ? rec.built[ch.idx] : null; ch.done = !!(ch.built && ch.built.keysSig === ch.keysSig && !miss.length);
-    const o = old.find(x => x.idx === ch.idx && x.title === ch.title); ch.pick = o && o.done === ch.done ? o.pick : !ch.done;   // 창을 연 동안만 고른 것을 기억(다 만들면 풀림)
+    const o = old.find(x => x.title === ch.title && x.chars === ch.chars) || old.find(x => x.idx === ch.idx && x.title === ch.title); ch.pick = o ? o.pick && !(ch.done && !o.done) : chs.length === 1 && !ch.done;   // 여러 장이면 작가가 고른 것만. 창을 연 동안만 기억(다 만들면 풀림)
   }
+  if(my !== drawN) return;   // 그사이 다시 그리기 시작했으면 이 판은 버린다
   view = {msId: c.id, title, chs, S};
-  $('#ttsSum').textContent = '「' + title + '」 · ' + (chs.length > 1 || chs[0] && /^구간/.test(chs[0].title) ? '장 ' + chs.length + '개' : '한 덩어리') + ' · ' + chs.reduce((a, x) => a + x.chars, 0).toLocaleString() + '자 · 다 만든 장 ' + chs.filter(x => x.done).length + '개';
+  $('#ttsSum').textContent = chs.length ? chs.length + '개 · ' + chs.reduce((a, x) => a + x.chars, 0).toLocaleString() + '자 · 다 만든 장 ' + chs.filter(x => x.done).length + '개' : '읽을 글을 위에서 더해 주세요';
   const ol = $('#ttsChaps'); ol.innerHTML = '';
   for(const ch of chs){
     const li = document.createElement('li'); li.dataset.i = ch.idx;
@@ -478,7 +521,7 @@ async function renderBook(){
     li.querySelector('[data-a="up"]').onclick = () => chAct(ch, 'up');
     ol.appendChild(li);
   }
-  $('#ttsAll').checked = chs.length && chs.every(x => x.pick);
+  $('#ttsAll').checked = !!chs.length && chs.every(x => x.pick);
   const D = W.Drive && W.Drive.audio;
   $('#ttsDrv').textContent = D && D.ready() ? '다 만든 장은 내 드라이브 LWRITE/오디오북/「' + title + '」 폴더에 저절로 올라갑니다.' : '드라이브에 연결하면 다 만든 장이 내 드라이브 LWRITE/오디오북 폴더에 저절로 올라가 휴대폰에서도 들을 수 있습니다.';
   markRows(); updateGo();
@@ -518,9 +561,20 @@ async function chAct(ch, a){
     }
   }catch(e){ say(errText(e), true); }
 }
-async function openTts(){
+/* fresh: 저장 메뉴에서 열 때. 지금 원고로 시작한다. 아니면(아래 띠·알림에서) 만들고 있던 책을 보인다 */
+async function openTts(fresh){
   W.closePops(); if(W.narrow()) $('#app').classList.remove('drawer');
-  dlg.hidden = false; view = null; setUi();   // 열 때마다 「아직 안 만든 장」을 새로 고른다
+  const j = run && run.kind === 'job' ? run.data : null, src = await iget('meta', 'src').catch(() => null), c = W.cur();
+  if(!j || !book.docs.length){
+    const of = j || (!fresh && paused), keep = !fresh && !of && book.docs.length;
+    if(keep) book.docs = await readMs(book.docs);
+    else if(of && src && src.id === of.msId) await loadSrc(src);
+    else { const d = await B.msDoc(of && await W.DB.get(of.msId) ? of.msId : c ? c.id : ''); if(d) d.name = d.title; book = {docs: d ? [d] : [], title: ''}; }
+  }
+  const now = await bookId();
+  $('#ttsLastBox').hidden = !src || src.id === now || !!j;
+  if(src){ $('#ttsLast').textContent = '지난번 책 「' + src.name + '」 이어서'; $('#ttsLast').onclick = async () => { if(run) return; await loadSrc(src); $('#ttsLastBox').hidden = true; view = null; drawBook(); renderBook(); }; }
+  dlg.hidden = false; view = null; drawBook(); B.fillMsSelect($('#ttsAddMs'), addWorks).then(setUi);
   if(!run){
     $('#ttsVoice').value = lsGet('voice', 'F1');
     $('#ttsSpeed').value = lsGet('speed', 1.05); $('#ttsSpeedV').textContent = Number($('#ttsSpeed').value).toFixed(2) + '배';
@@ -533,7 +587,10 @@ async function openTts(){
   try{ const e = navigator.storage && await navigator.storage.estimate(); $('#ttsUse').textContent = e && e.usage ? '이 앱이 기기에 쓰는 공간 약 ' + mb(e.usage) : ''; }catch(e){}
 }
 function closeTts(){ if(run && run.kind === 'listen') run.stop = true; dlg.hidden = true; $('#ttsAudio').pause(); setUi(); }
-$('#exTts').onclick = () => openTts();
+$('#pubTts').onclick = () => openTts(true);
+$('#ttsAddIn').onchange = async () => { const fs = [...$('#ttsAddIn').files]; $('#ttsAddIn').value = ''; if(fs.length) addWorks(await B.readDocs(fs)); };
+$('#ttsAddDrv').onclick = () => { if(!run) W.Drive.pickWork(async fs => addWorks(await B.readDocs(fs))); };
+$('#ttsTitle').oninput = () => { book.title = $('#ttsTitle').value; say(''); rerender(); };
 $('#ttsClose').onclick = closeTts;
 dlg.addEventListener('click', e => { if(e.target === dlg) closeTts(); });
 let reT = null;
@@ -548,13 +605,15 @@ $('#ttsResume').onclick = () => { if(paused && !run) runJob(paused); };
 $('#ttsQuit').onclick = async () => { if(run) return; paused = null; await idel('meta', 'job').catch(() => {}); setUi(); say('멈춘 작업을 그만두었습니다. 만들어 둔 묶음은 남아 있어 다시 고르면 그대로 씁니다.'); markRows(); };
 $('#ttsChipOpen').onclick = () => { if(!run && paused) runJob(paused); else openTts(); };
 $('#ttsChipStop').onclick = () => { if(run) stopRun(); else $('#ttsQuit').onclick(); };
-$('#ttsGo').onclick = () => {
+$('#ttsGo').onclick = async () => {
   if(run || !view) return;
   const picked = view.chs.filter(c => c.pick); if(!picked.length) return;
+  if(many() && !book.title.trim()){ say('책 제목을 적어 주세요. 드라이브 폴더와 파일 이름에 들어갑니다.', true); $('#ttsTitle').focus(); return; }
+  if(view.title !== bookTitle()) await renderBook();   // 제목을 고치고 바로 눌렀을 때
   startJob({msId: view.msId, title: view.title, S: view.S, total: view.chs.length, cur: 0, at: Date.now(),
     chapters: picked.map(c => ({idx: c.idx, title: c.title, steps: c.steps, keysSig: c.keysSig, chars: c.chars}))});
 };
-$('#ttsTry').onclick = () => { const t = firstSentence(); if(t) listen([{kind: 'p', t}], '첫 문장'); };
+$('#ttsTry').onclick = () => { const c = W.cur(), own = c && book.docs.some(d => d.ms === c.id), it = !own && view && view.chs[0] && view.chs[0].items.find(x => x.kind === 'p'), t = own ? firstSentence() : it ? chunkText(it.t, 120)[0] : ''; if(t) listen([{kind: 'p', t}], '첫 문장'); };
 $('#ttsSel').onclick = () => { if(selText()) listen(selItems(), '고른 부분'); };
 document.addEventListener('selectionchange', () => { if(!dlg.hidden) $('#ttsSel').disabled = !!run || !selText(); });
 window.addEventListener('beforeunload', e => { if(run && run.kind === 'job'){ e.preventDefault(); e.returnValue = ''; } });   // 만드는 중에 탭을 닫거나 새로 고치면 한 번 묻는다
@@ -569,15 +628,15 @@ $('#ttsDrop').onclick = async () => {
 $('#ttsWipe').onclick = async () => {   // 이 원고의 만든 소리(조각·장 기록)만 지운다
   if(run || !view) return;
   const b = $('#ttsWipe');
-  if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = '한 번 더 누르면 이 원고의 소리를 지웁니다'; setTimeout(() => { b.classList.remove('arm'); b.textContent = '이 원고의 만든 소리 지우기'; }, 3000); return; }
+  if(!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = '한 번 더 누르면 이 책의 소리를 지웁니다'; setTimeout(() => { b.classList.remove('arm'); b.textContent = '이 책의 만든 소리 지우기'; }, 3000); return; }
   const keys = view.chs.flatMap(c => c.steps.filter(s => s.k).map(s => s.k));
   await idelMany('chunks', keys); await idel('books', view.msId);
   if(paused && paused.msId === view.msId){ paused = null; await idel('meta', 'job').catch(() => {}); }
-  b.classList.remove('arm'); b.textContent = '이 원고의 만든 소리 지우기';
-  say('이 원고의 만든 소리를 지웠습니다(지금 목소리·빠르기·품질로 만든 것). 드라이브에 올린 파일은 그대로입니다.');
+  b.classList.remove('arm'); b.textContent = '이 책의 만든 소리 지우기';
+  say('이 책의 만든 소리를 지웠습니다(지금 목소리·빠르기·품질로 만든 것). 드라이브에 올린 파일은 그대로입니다.');
   renderBook(); setUi();
 };
 /* 앱을 열 때 멈춰 둔 작업이 있으면 화면 아래에 「이어 만들기」 */
 iget('meta', 'job').then(j => { if(j && !run && j.chapters && j.cur < j.chapters.length){ paused = j; setUi(); } }).catch(() => {});
-window.__tts = {chaptersOf, chunkText, prep, planOf, assemble, toMp3};
+window.__tts = {forgetSrc: () => idel('meta', 'src').catch(() => {}), chaptersOf, chunkText, prep, planOf, assemble, toMp3};
 })();

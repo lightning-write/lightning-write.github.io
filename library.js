@@ -266,12 +266,12 @@ async function sync(){
 }
 document.addEventListener('wongo:synced', () => sync());
 
-/* ================= 열기 메뉴: 읽기 모드·번역 모드 묶음 안의 「이어 읽기」 =================
-   묶음마다 최근 세 개. ✕를 누르면 「지우기」로 바뀌고, 한 번 더 누르면 이 기기와 드라이브(휴지통)에서 지운다 */
-const SHOW = 3;
+/* ================= 불러오기 메뉴 맨 아래 「이어 읽기」 =================
+   읽기·번역을 가리지 않고 최근 네 개. ✕를 누르면 「지우기」로 바뀌고, 한 번 더 누르면 이 기기와 드라이브(휴지통)에서 지운다 */
+const SHOW = 4;
 const label = m => m.type === 'tr' ? (m.trTitle || m.title || '번역한 책') : (m.title || m.name || '문서');
 function progress(m){
-  const bits = ['이어 읽기'];
+  const bits = [];
   if(m.type === 'tr') bits.push('번역 ' + (m.pct || 0) + '%');
   else if(m.pos && m.pos.pg) bits.push(m.pos.pg + (m.pages ? '/' + m.pages : '') + '쪽');
   else if(m.pct) bits.push(m.pct + '%');
@@ -291,8 +291,9 @@ async function open(m){
 function row(m){
   const r = document.createElement('div'); r.className = 'lib-row';
   const b = document.createElement('button'); b.type = 'button'; b.className = 'mi'; b.setAttribute('role', 'menuitem');
-  b.innerHTML = '<b></b><span class="lib-p"></span>';
-  b.firstChild.textContent = '「' + label(m) + '」';
+  b.innerHTML = '<span class="lib-k"></span><b></b><span class="lib-p"></span>';
+  b.firstChild.textContent = m.type === 'tr' ? '번역' : '읽기';
+  b.children[1].textContent = label(m);
   b.lastChild.textContent = progress(m);
   b.title = label(m) + (m.type === 'tr' && m.trTitle && m.title ? ' (' + m.title + ')' : '');
   b.onclick = () => open(m);
@@ -301,7 +302,7 @@ function row(m){
   x.onclick = async e => {
     e.stopPropagation();
     if(x.dataset.sure !== '1'){ x.dataset.sure = '1'; x.textContent = '지우기'; setTimeout(() => { if(x.isConnected){ x.dataset.sure = ''; x.textContent = '✕'; } }, 4000); return; }
-    x.dataset.sure = ''; r.remove();
+    x.dataset.sure = ''; r.remove(); if(!$('#libRc').children.length) $('#libBox').hidden = true;
     await forget(m.id);
   };
   r.append(b, x);
@@ -310,13 +311,12 @@ function row(m){
 let renderT = null;
 function render(){ clearTimeout(renderT); renderT = setTimeout(renderNow, 50); }
 async function renderNow(){
-  const rdBox = $('#libRd'), trBox = $('#libTr'); if(!rdBox || !trBox) return;
+  const box = $('#libRc'); if(!box) return;
   if(document.querySelector('.lib-rc [data-sure="1"]')){ clearTimeout(renderT); renderT = setTimeout(renderNow, 600); return; }   // ✕를 한 번 누른 채면 기다렸다 그린다
   const ms = await metas();
-  for(const [box, type] of [[rdBox, 'rd'], [trBox, 'tr']]){
-    box.textContent = '';
-    for(const m of ms.filter(x => x.type === type).slice(0, SHOW)) box.appendChild(row(m));
-  }
+  box.textContent = '';
+  for(const m of ms.slice(0, SHOW)) box.appendChild(row(m));
+  $('#libBox').hidden = !ms.length;
 }
 // 열기 메뉴를 열 때 드라이브의 서재를 한 번 훑는다(마지막으로 훑은 지 20초가 넘었으면)
 let lastLook = 0;

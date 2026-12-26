@@ -128,9 +128,22 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #exportMenu small{display:block;color:var(--muted);font-size:11.5px}
 .mh{padding:6px 10px 2px;font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.02em}
 .mh small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;letter-spacing:0;margin-top:1px}
-.fmts{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:2px 4px 4px}
-#exportMenu .fmt,.fmt{text-align:center;padding:7px 2px;width:auto;font-size:13.5px}
-#exportMenu{min-width:300px}
+/* 불러오기·저장: 어디(이 기기·드라이브) → 무엇으로. 동그란 아이콘 */
+#openPop,#exportMenu{width:min(300px,calc(100vw - 16px))}
+.pks{display:flex;justify-content:space-evenly;gap:4px;padding:6px 4px}
+.pks[hidden]{display:none}
+.pks.step2{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+#exportMenu .pk,.pk{flex:1 1 0;min-width:0;width:auto;display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 2px;border:0;border-radius:8px;background:transparent;text-align:center;font-size:12.5px;line-height:1.3;cursor:pointer;color:var(--ink)}
+.pk i{box-sizing:border-box;width:48px;height:48px;border:1.5px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;background:var(--paper)}
+.pk svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pk .pk-f{fill:var(--paper)}
+.pk .pk-t{font-size:12px;font-weight:700;letter-spacing:.02em;border-color:var(--accent);color:var(--accent)}
+.pk[aria-pressed="true"]{font-weight:700}
+.pk[aria-pressed="true"] i{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pk[aria-pressed="true"] .pk-f{fill:var(--accent)}
+.lib-k{flex:none;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:8px;padding:0 6px}
+.ms-sel{max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);padding:5px 8px;font-size:inherit}
+.ep-one{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #exportMenu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 
 
@@ -626,8 +639,8 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .ep-in{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--paper);font-size:14px}
 .ep-cover{display:flex;gap:14px;align-items:flex-start}
 #epCv{flex:none;width:132px;height:176px;border:1px solid var(--line);border-radius:4px;background:#EEEAE1}
-#epWorks{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:8px}
-#epWorks li small{display:block;margin-top:2px}
+#epWorks,#ttsWorks{margin:0;padding-left:1.6em;display:flex;flex-direction:column;gap:8px}
+#epWorks li small,#ttsWorks li small{display:block;margin-top:2px}
 .ep-wrow{display:flex;gap:2px;align-items:center}
 .ep-wrow .ep-in{flex:1;min-width:0}
 .ep-wb{flex:none;width:30px;height:30px;padding:0;font-size:15px;line-height:1}
@@ -728,7 +741,7 @@ button.danger:disabled{opacity:.4}
         <button data-cmd="redo" class="icon" title="다시하기 (Ctrl+Y)" aria-label="다시하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <button id="fmtBtn" class="icon" data-pop="fmtPop" aria-haspopup="true" aria-expanded="false" title="서식 (글꼴·크기·줄간격·들여쓰기)" aria-label="서식"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></button>
         <button id="openBtn" class="icon" data-pop="openPop" aria-haspopup="true" aria-expanded="false" title="불러오기" aria-label="불러오기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-        <button id="exportBtn" class="icon" data-pop="exportMenu" aria-haspopup="true" aria-expanded="false" title="저장·내보내기" aria-label="저장·내보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+        <button id="exportBtn" class="icon" data-pop="exportMenu" aria-haspopup="true" aria-expanded="false" title="저장·발행" aria-label="저장·발행"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
         <button id="syncTb" class="icon" type="button" data-tip="동기화" aria-label="동기화" hidden><svg class="ic-sync" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></svg><svg class="ic-cloud" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 18H7a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.6 8.3 4 4 0 0 1 17 18h-1"/><path d="M12 20v-7M9.5 15.5 12 13l2.5 2.5"/></svg><i class="dot"></i></button>
         <span class="sep"></span>
         <button id="tidyBtn" class="icon" data-tip="build" data-tip-d="쓴 데까지 맞춤법·띄어쓰기·군더더기를 정리하고, 메모는 조각함으로 옮깁니다. 바뀐 곳을 보고 수정을 결정합니다" aria-label="build: 쓴 데까지 정리"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 4.5 6 6-2.5 2.5-6-6z"/><path d="M12.2 8.2 4.4 16a1.6 1.6 0 0 0 2.3 2.3l7.8-7.8"/></svg></button>
@@ -761,48 +774,50 @@ button.danger:disabled{opacity:.4}
     <button class="mi" role="menuitemradio" data-mode="script">시나리오<small>씬 제목·지문·대사를 줄 단위로</small></button>
     <button class="mi" role="menuitemradio" data-mode="prose">산문<small>메일·메모·칼럼을 글을 보고 알아서 구분</small></button>
   </div>
-  <div id="openPop" class="pop menu" role="menu" hidden>
-    <div class="mh">편집 모드<small>원고를 불러와 고칩니다</small></div>
-    <label id="importBtn" for="fileIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF, 원고 백업(.json). 여러 파일도 한꺼번에">이 기기에서</label>
-    <button id="opDrive" class="mi" role="menuitem" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서, 원고 백업(.json)">드라이브에서</button>
-    <hr>
-    <div class="mh">읽기 모드<small>보기만 합니다. 읽던 자리를 기억합니다</small></div>
-    <label id="readBtn" for="readIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT·PDF·EPUB">이 기기에서</label>
-    <button id="readDrive" class="mi" role="menuitem" title="HWP·HWPX·DOCX·TXT·PDF·EPUB와 구글 문서">드라이브에서</button>
-    <div id="libRd" class="lib-rc"></div>
-    <hr>
-    <div class="mh">번역 모드<small>외국어 책을 장마다 한국어로 옮기며 읽고 고칩니다</small></div>
-    <label id="trBtn" for="trIn" class="mi" role="menuitem" tabindex="0" title="EPUB·PDF·TXT·DOCX">이 기기에서</label>
-    <button id="trDrive" class="mi" role="menuitem" title="EPUB·PDF·TXT·DOCX와 구글 문서">드라이브에서</button>
-    <div id="libTr" class="lib-rc"></div>
+  <div id="openPop" class="pop menu" role="menu" aria-label="불러오기" hidden>
+    <div class="mh">불러오기</div>
+    <div class="pks" role="group" aria-label="어디">
+      <button id="opDev" class="pk" type="button" data-place="device" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h5M9.5 14v4"/><rect x="15" y="9" width="6" height="11" rx="1.5" class="pk-f"/></svg></i>이 기기</button>
+      <button id="opDrv" class="pk" type="button" data-place="drive" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.7 8.8 4.9 4.9 0 0 1 17 18.5z"/></svg></i>드라이브</button>
+    </div>
+    <div class="pks step2" data-for="device" hidden>
+      <label id="importBtn" for="fileIn" class="mi pk" role="menuitem" tabindex="0" title="고칩니다 — HWP·HWPX·DOCX·TXT·EPUB·PDF, 원고 백업(.json). 여러 파일도 한꺼번에"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4L8.5 19.5l-5 1 1-5z"/><path d="m12 8 4 4"/></svg></i>편집</label>
+      <label id="readBtn" for="readIn" class="mi pk" role="menuitem" tabindex="0" title="보기만 합니다 — HWP·HWPX·DOCX·TXT·PDF·EPUB"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg></i>읽기</label>
+      <label id="trBtn" for="trIn" class="mi pk" role="menuitem" tabindex="0" title="외국어 책을 한국어로 옮기며 읽습니다 — EPUB·PDF·TXT·DOCX"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</label>
+    </div>
+    <div class="pks step2" data-for="drive" hidden>
+      <button id="opDrive" class="mi pk" role="menuitem" title="고칩니다 — HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서, 원고 백업(.json)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4L8.5 19.5l-5 1 1-5z"/><path d="m12 8 4 4"/></svg></i>편집</button>
+      <button id="readDrive" class="mi pk" role="menuitem" title="보기만 합니다 — HWP·HWPX·DOCX·TXT·PDF·EPUB와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg></i>읽기</button>
+      <button id="trDrive" class="mi pk" role="menuitem" title="외국어 책을 한국어로 옮기며 읽습니다 — EPUB·PDF·TXT·DOCX와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</button>
+    </div>
+    <div id="libBox" hidden>
+      <hr>
+      <div class="mh">이어 읽기</div>
+      <div id="libRc" class="lib-rc"></div>
+    </div>
   </div>
 
-  <div id="exportMenu" class="pop menu" role="menu" hidden>
-    <div class="mh">이 기기에 저장</div>
-    <div class="fmts">
-      <button id="exHwpx" class="mi fmt" role="menuitem">한글<small>.hwpx</small></button>
-      <button id="exDocx" class="mi fmt" role="menuitem">워드<small>.docx</small></button>
-      <button id="exTxt" class="mi fmt" role="menuitem">텍스트<small>.txt</small></button>
-      <button id="exEpub" class="mi fmt" role="menuitem">전자책<small>.epub</small></button>
-      <button id="exPdf" class="mi fmt" role="menuitem">PDF<small>.pdf</small></button>
+  <div id="exportMenu" class="pop menu" role="menu" aria-label="저장" hidden>
+    <div class="mh">저장</div>
+    <div class="pks" role="group" aria-label="어디">
+      <button id="svDev" class="pk" type="button" data-place="device" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h5M9.5 14v4"/><rect x="15" y="9" width="6" height="11" rx="1.5" class="pk-f"/></svg></i>이 기기</button>
+      <button id="svDrv" class="pk" type="button" data-place="drive" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.7 8.8 4.9 4.9 0 0 1 17 18.5z"/></svg></i>드라이브</button>
+    </div>
+    <div class="pks step2" data-for="device" hidden>
+      <button id="exHwpx" class="mi pk" role="menuitem" title="한글 파일로 저장" aria-label="한글 파일로 저장"><i class="pk-t">HWPX</i></button>
+      <button id="exDocx" class="mi pk" role="menuitem" title="워드 파일로 저장" aria-label="워드 파일로 저장"><i class="pk-t">DOCX</i></button>
+      <button id="exTxt" class="mi pk" role="menuitem" title="텍스트 파일로 저장" aria-label="텍스트 파일로 저장"><i class="pk-t">TXT</i></button>
+      <button id="exPdf" class="mi pk" role="menuitem" title="PDF로 저장" aria-label="PDF로 저장"><i class="pk-t">PDF</i></button>
+    </div>
+    <div class="pks step2" data-for="drive" hidden>
+      <button id="dvHwpx" class="mi pk" role="menuitem" title="한글 파일로 저장" aria-label="한글 파일로 저장"><i class="pk-t">HWPX</i></button>
+      <button id="dvDocx" class="mi pk" role="menuitem" title="워드 파일로 저장" aria-label="워드 파일로 저장"><i class="pk-t">DOCX</i></button>
+      <button id="dvTxt" class="mi pk" role="menuitem" title="텍스트 파일로 저장" aria-label="텍스트 파일로 저장"><i class="pk-t">TXT</i></button>
+      <button id="dvPdf" class="mi pk" role="menuitem" title="PDF로 저장" aria-label="PDF로 저장"><i class="pk-t">PDF</i></button>
     </div>
     <hr>
-    <div class="mh">구글 드라이브에 저장<small>'LWRITE' 폴더. 원고마다 형식별로 한 파일을 고쳐 씁니다</small></div>
-    <div class="fmts">
-      <button id="dvHwpx" class="mi fmt" role="menuitem">한글<small>.hwpx</small></button>
-      <button id="dvDocx" class="mi fmt" role="menuitem">워드<small>.docx</small></button>
-      <button id="dvTxt" class="mi fmt" role="menuitem">텍스트<small>.txt</small></button>
-      <button id="dvEpub" class="mi fmt" role="menuitem">전자책<small>.epub</small></button>
-      <button id="dvPdf" class="mi fmt" role="menuitem">PDF<small>.pdf</small></button>
-    </div>
-    <hr>
-    <div class="mh">문서를 전자책으로<small>한글·워드·텍스트 파일을 원고로 열지 않고 바로 EPUB으로. 여러 편은 한 권으로 묶습니다</small></div>
-    <label id="convBtn" for="convIn" class="mi" role="menuitem" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 편을 고르면 한 권으로 묶습니다(소설집·자료집)">이 기기에서</label>
-    <button id="convDrive" class="mi" role="menuitem" title="HWP·HWPX·DOCX·TXT와 구글 문서">드라이브에서</button>
-    <hr>
-    <button id="exTts" class="mi" role="menuitem">오디오북 (.mp3)<small>원고를 장마다 기기 안에서 목소리로 읽혀 MP3로. 처음 한 번 목소리 모델을 받습니다</small></button>
-    <hr>
-    <button id="exBackup" class="mi" role="menuitem">모든 원고 백업 (.json)<small>이 기기에 저장. 다른 기기·앱으로 옮길 때</small></button>
+    <button id="pubEpub" class="mi" role="menuitem">전자책으로 발행</button>
+    <button id="pubTts" class="mi" role="menuitem">오디오북으로 발행</button>
   </div>
 
   <div id="band" hidden></div>
@@ -962,6 +977,13 @@ button.danger:disabled{opacity:.4}
       <p><button id="aiForget" type="button" class="ghost" hidden>이 기기에서 키 지우기</button></p>
 </div>
       </details>
+      <details class="set-sec" id="setBackup">
+        <summary><span>모든 원고 백업</span><small>다른 기기·앱으로 옮길 때 · 파일 하나(.json)로</small></summary>
+        <div class="set-in">
+      <p><button id="exBackup" type="button">이 기기에 백업 저장</button></p>
+      <p class="hint">되살릴 때는 불러오기 → 이 기기(또는 드라이브) → 편집에서 이 파일을 고릅니다.</p>
+</div>
+      </details>
       <details class="set-sec" id="setReset">
         <summary><span>이 기기 초기화</span><small>드라이브 연결 끊기 · 원고·설정 지우기 · 드라이브까지 비우기</small></summary>
         <div class="set-in">
@@ -1038,22 +1060,28 @@ button.danger:disabled{opacity:.4}
 
 <div id="ttsDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ttsTitleH">
   <div class="sheet-box">
-    <header class="sheet-head"><h2 id="ttsTitleH">오디오북 (MP3)</h2><button id="ttsClose" class="ghost" type="button">닫기</button></header>
+    <header class="sheet-head"><h2 id="ttsTitleH">오디오북으로 발행</h2><button id="ttsClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body ai-body">
-      <p class="hint">Supertonic 3 목소리로 원고를 이 기기 안에서 읽혀 장마다 MP3로 만듭니다. 창을 닫아도 뒤에서 계속 만들고, 끊겨도 멈춘 데서 이어 갑니다. 퇴고한 뒤 다시 만들면 바뀐 문장만 새로 만듭니다.</p>
+      <p class="hint">고른 장만 MP3로 만듭니다. 나머지는 나중에 이어서 만들어도 됩니다. 창을 닫아도 뒤에서 계속 만들고, 끊겨도 멈춘 데서 이어 갑니다. 퇴고한 뒤 다시 만들면 바뀐 문장만 새로 만듭니다.</p>
+      <div id="ttsTitleBox" hidden><h3>책 제목</h3>
+        <input id="ttsTitle" class="ep-in" type="text" autocomplete="off" placeholder="소설집·자료집 제목" aria-label="책 제목"></div>
+      <h3>작품</h3>
+      <ol id="ttsWorks"></ol>
+        <p class="ep-add"><label for="ttsAddIn" id="ttsAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF. 여러 개를 한꺼번에 고를 수 있습니다">+ 이 기기</label> <button id="ttsAddDrv" type="button" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서">+ 드라이브</button> <select id="ttsAddMs" class="ms-sel" aria-label="원고 목록에서 더하기"></select></p>
+      <p id="ttsLastBox" hidden><button id="ttsLast" type="button"></button></p>
       <h3>목소리</h3>
       <p class="tts-row"><select id="ttsVoice" aria-label="목소리"><option value="F1">여성 1</option><option value="F2">여성 2</option><option value="F3">여성 3</option><option value="F4">여성 4</option><option value="F5">여성 5</option><option value="M1">남성 1</option><option value="M2">남성 2</option><option value="M3">남성 3</option><option value="M4">남성 4</option><option value="M5">남성 5</option></select> <button id="ttsTry" type="button" title="커서가 있는 문단의 첫 문장">첫 문장 들어 보기</button> <button id="ttsSel" type="button" title="원고에서 고른 부분(3,000자까지)">고른 부분 듣기</button></p>
       <h3>빠르기</h3>
       <p class="tts-row"><input id="ttsSpeed" type="range" min="0.8" max="1.4" step="0.05" value="1.05" aria-label="빠르기"> <span id="ttsSpeedV" class="hint">1.05배</span></p>
       <h3>품질</h3>
       <p><span class="seg" role="group" aria-label="품질"><button class="seg-b" type="button" data-tstep="5">빠르게</button><button class="seg-b" type="button" data-tstep="8">보통</button><button class="seg-b" type="button" data-tstep="16">공들여</button></span> <span class="hint">공들일수록 오래 걸립니다. 목소리·빠르기·품질을 바꾸면 새로 만들어야 합니다</span></p>
-      <h3>장 <small id="ttsSum" class="hint"></small></h3>
+      <h3>만들 장 <small id="ttsSum" class="hint"></small></h3>
       <p class="tts-all"><label class="ai-chk"><input id="ttsAll" type="checkbox"> 모두 고르기</label></p>
       <ol id="ttsChaps"></ol>
       <p id="ttsDrv" class="hint"></p>
       <div id="ttsResult" hidden><p id="ttsNow" class="hint"></p><audio id="ttsAudio" controls preload="auto"></audio></div>
       <p id="ttsMsg" class="hint ai-msg" aria-live="polite"></p>
-      <p class="tts-row"><button id="ttsWipe" type="button" class="ghost">이 원고의 만든 소리 지우기</button><button id="ttsDrop" type="button" class="ghost" hidden>목소리 모델 지우기</button> <span id="ttsUse" class="hint"></span></p>
+      <p class="tts-row"><button id="ttsWipe" type="button" class="ghost">이 책의 만든 소리 지우기</button><button id="ttsDrop" type="button" class="ghost" hidden>목소리 모델 지우기</button> <span id="ttsUse" class="hint"></span></p>
     </div>
     <footer class="sheet-foot"><span><button id="ttsStop" type="button" hidden>멈추기</button><button id="ttsResume" type="button" hidden>이어 만들기</button> <button id="ttsQuit" type="button" class="ghost" hidden>그만두기</button></span><button id="ttsGo" class="primary" type="button">고른 장 만들기</button></footer>
   </div>
@@ -1061,15 +1089,15 @@ button.danger:disabled{opacity:.4}
 
 <div id="epubDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="epTitleH">
   <div class="sheet-box">
-    <header class="sheet-head"><h2 id="epTitleH">전자책(EPUB) 만들기</h2><button id="epClose" class="ghost" type="button">닫기</button></header>
+    <header class="sheet-head"><h2 id="epTitleH">전자책으로 발행</h2><button id="epClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body ai-body">
       <p id="epWhat" class="ai-state"></p>
       <div id="epOne">
         <h3 id="epTitleL">제목</h3>
         <input id="epTitle" class="ep-in" type="text" autocomplete="off" aria-label="제목">
-        <div id="epWorksBox" hidden><h3>작품 <small class="hint">이 순서로 실립니다. 제목은 차례와 작품 첫 쪽에 들어갑니다</small></h3><ol id="epWorks"></ol></div>
+        <div id="epWorksBox"><h3>작품 <small id="epWorksN" class="hint"></small></h3><ol id="epWorks"></ol></div>
         <p id="epFirstBox"><label class="ai-chk"><input id="epFirst" type="checkbox"> 원고 첫 줄은 제목이라 본문에서 뺍니다</label></p>
-        <p class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT. 여러 편을 한 권으로 묶습니다">+ 작품 더하기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT와 구글 문서">+ 드라이브에서 더하기</button></p>
+        <p class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF. 여러 개를 한꺼번에 고를 수 있습니다">+ 이 기기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서">+ 드라이브</button> <select id="epAddMs" class="ms-sel" aria-label="원고 목록에서 더하기"></select></p>
       </div>
       <h3>프로필 그림 <small class="hint">표지 아래쪽에 동그랗게 들어갑니다. 드라이브에 연결돼 있으면 내 다른 기기에서도 같은 그림을 씁니다</small></h3>
       <div class="ep-mark"><canvas id="epMarkCv" width="128" height="128" aria-label="프로필 그림" hidden></canvas><label for="markIn" id="epMarkPick" class="btnlike" tabindex="0">그림 고르기</label><button id="epMarkDel" type="button" hidden>빼기</button></div>
@@ -1095,11 +1123,11 @@ button.danger:disabled{opacity:.4}
 <div id="toast" role="status" hidden></div>
   <input id="fileIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple>
   <input id="readIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".hwp,.hwpx,.docx,.txt,.pdf,.epub,application/pdf,application/epub+zip,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-  <input id="convIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="trIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,.txt,.docx,.hwp,.hwpx,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="coverIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
   <input id="markIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
-  <input id="epAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <input id="epAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <input id="ttsAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
 <script src="config.js"></script>
 <script src="hwpx-template.js"></script>
