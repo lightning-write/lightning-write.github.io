@@ -151,6 +151,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .pk[aria-pressed="true"] .pk-f{fill:var(--accent)}
 .lib-k{flex:none;font-size:11px;color:var(--accent);border:1px solid var(--line);border-radius:8px;padding:0 6px}
 .ms-sel{max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);padding:5px 8px;font-size:inherit}
+.ep-mode{margin-top:6px}
 .ep-one{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #exportMenu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
 
@@ -1120,7 +1121,7 @@ button.danger:disabled{opacity:.4}
           <p id="epCoverNote" class="hint">무작위 색 바탕에 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.</p>
         </div>
       </div>
-      <p class="hint">본문은 한 글자도 고치지 않고 그대로 옮깁니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.</p>
+      <p class="hint">본문은 한 글자도 고치지 않고 그대로 옮깁니다. PDF는 「글로」(소설: 글자 크기를 바꿀 수 있음)와 「쪽 그대로」(그래픽노블·스캔한 책) 가운데 고릅니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.</p>
       <div id="epDestBox"><h3>저장할 곳</h3>
         <p><span class="seg" role="group" aria-label="저장할 곳"><button class="seg-b" type="button" data-dest="device">이 기기</button><button class="seg-b" type="button" data-dest="drive">구글 드라이브 (LWRITE 폴더)</button></span></p></div>
       <p id="epMsg" class="hint ai-msg" aria-live="polite"></p>
