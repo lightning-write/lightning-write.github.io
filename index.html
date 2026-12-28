@@ -132,6 +132,9 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 /* 메뉴는 모두 화면 가운데 창으로. 위 자리는 app.js placePop이 잡는다 */
 .pop{left:50%;transform:translateX(-50%);border-radius:12px;padding:10px;max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .pop[hidden]{display:none}
+/* 쓸어서 닫기(back.js): 옆으로 쓰는 손짓을 브라우저가 가져가지 않게 */
+.pop,.sheet,.tr-menu,#newDlg,#drvDlg{touch-action:pan-y pinch-zoom}
+#popScrim,.sheet-head{touch-action:none}
 #fmtPop,#modePop{width:min(340px,calc(100vw - 24px))}
 .pop > .mh:first-of-type{padding-right:40px;font-size:14px}
 #exportMenu .pop-x,.pop-x{position:absolute;top:8px;right:8px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:14px;line-height:1;text-align:center;cursor:pointer}
@@ -1150,5 +1153,6 @@ button.danger:disabled{opacity:.4}
 <script src="books.js"></script>
 <script src="tts.js"></script>
 <script src="translate.js"></script>
+<script src="back.js"></script>
 </body>
 </html>
