@@ -529,11 +529,11 @@ async function commitIme(){
 }
 /* ================= 문장 부호 자동 바꿈 =================
    " → “ ” , ' → ‘ ’ , <제목> → 〈제목〉 , <<제목>> → 《제목》, { } → 『 』,
-   ... → ⋯ (점 여섯 개는 ⋯⋯) , ,, → · (직접 칠 때만. 붙여넣기·불러온 글은 건드리지 않는다).
+   ... → ⋯ (점 여섯 개는 ⋯⋯) , ,, → · , %% → ※ (직접 칠 때만. 붙여넣기·불러온 글은 건드리지 않는다).
    휴대폰 입력기가 ... 대신 …를 넣어도 같게 바꾼다 */
 let typoBusy = false;
 function typoAt(ch){
-  if(!prefs.smartq || gen || typoBusy || !ch || !'"\'>.…,{}'.includes(ch)) return;
+  if(!prefs.smartq || gen || typoBusy || !ch || !'"\'>.…,{}%'.includes(ch)) return;
   const sel = getSelection(); if(!sel.rangeCount || !sel.isCollapsed) return;
   const node = sel.anchorNode, off = sel.anchorOffset;
   if(!node || node.nodeType !== 3 || !paper.contains(node) || node.data[off - 1] !== ch) return;
@@ -542,6 +542,7 @@ function typoAt(ch){
   if(ch === '.'){ if(before.endsWith('..')){ from = off - 3; rep = '⋯'; } }
   else if(ch === '…') rep = '⋯';
   else if(ch === ','){ if(prev === ','){ from = off - 2; rep = '·'; } }   // 쉼표 두 번 = 가운뎃점
+  else if(ch === '%'){ if(prev === '%'){ from = off - 2; rep = '※'; } }   // 퍼센트 두 번 = 참고표(당구장 표시, 작가 요청 2026-12-28)
   else if(ch === '{') rep = '『';   // 중괄호는 글에 쓸 일이 없어 누르는 즉시 겹낫표로
   else if(ch === '}') rep = '』';
   else if(ch === '>'){

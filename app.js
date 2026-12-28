@@ -560,6 +560,7 @@ function findRe(q){
     const t = q.slice(i);
     if(t.startsWith('...')){ s += '(?:\\.\\.\\.|⋯)'; i += 3; }
     else if(t.startsWith('<<')){ s += '(?:<<|《)'; i += 2; }
+    else if(t.startsWith('%%')){ s += '(?:%%|※)'; i += 2; }
     else if(t.startsWith('>>')){ s += '(?:>>|》)'; i += 2; }
     else {
       const c = q[i++];
