@@ -4,6 +4,7 @@
      읽던 자리·진행·제목은 그 파일의 appProperties(pos·posAt·at·pct·t·tt·type·wpId·cv)에 두어, 자리만 바뀌면 파일은 다시 올리지 않는다.
    - 두 기기에서 같은 번역 책을 고쳤으면 문단마다 더 나중에 바뀐 쪽(ts), 표기표는 더 나중에 고친 쪽, 읽던 자리도 더 나중 것을 쓴다.
    - 다른 기기에서 온 항목은 처음엔 목록(stub)만 있고, 열 때 내용을 받는다.
+   - 원본 모양으로 내기(origin.js)의 원본·틀도 blobs에 둔다(번호 'src:'·'org:'). 목록에는 보이지 않고, 드라이브에는 kind 'src'로 한 번만 올린다.
    window.__lib */
 (() => {
 'use strict';
@@ -75,7 +76,8 @@ async function trGet(id){ try{ return await DB.get('books', id); }catch(e){ retu
 async function trSave(rec, info){
   await DB.put('books', rec);
   const now = Date.now();
-  await DB.update('meta', rec.id, m => Object.assign({type: 'tr', id: rec.id, fileId: null, cv: ''}, m || {}, {
+  // 다른 기기에서 온 목록만 있던 책을 파일로 연 경우: cv를 비워 다음 동기화 때 드라이브의 번역과 합치게 한다(안 그러면 빈 번역이 덮어쓴다)
+  await DB.update('meta', rec.id, m => Object.assign({type: 'tr', id: rec.id, fileId: null, cv: ''}, m || {}, m && m.stub ? {cv: ''} : {}, {
     type: 'tr', title: rec.title, trTitle: rec.trTitle || '', pct: info.pct, chs: info.chs, at: now, dirty: true, dirtyAt: now, stub: false, deleted: false
   }));
   soon(120000); render();
@@ -124,6 +126,38 @@ async function rdFile(id){
   return new File([blob], m.name || m.title || '문서', {type: blob.type || ''});
 }
 
+/* ================= 원본·틀 (origin.js·translate.js가 부른다) =================
+   key: 'src:' + 번역 책 id(번역 모드로 연 원본 파일), 'org:…'(원고의 틀). 이 기기에 없으면 드라이브에서 찾는다 */
+async function orgPut(key, blob, info){
+  const has = await DB.get('blobs', key).catch(() => null); if(has && has.blob && has.blob.size === blob.size) return;
+  await DB.put('blobs', {id: key, blob, name: (info && info.n) || '', at: Date.now(), up: false}); soon(6000);
+}
+const srcQ = async (D, key) => (await D.find("'" + await D.ensureLib() + "' in parents and trashed=false and appProperties has { key='kind' and value='src' }", 'id,name,size,appProperties')).filter(f => f.appProperties && (key ? f.appProperties.wpId === key : true));
+async function orgGet(key){
+  const rec = await DB.get('blobs', key).catch(() => null); if(rec && rec.blob) return rec;
+  const D = drive(); if(!D) return null;
+  try{
+    const f = (await srcQ(D, key))[0]; if(!f) return null;
+    const r = {id: key, blob: await D.media(f.id), name: f.appProperties.t || '', at: Date.now(), up: true, fileId: f.id};
+    await DB.put('blobs', r).catch(() => {}); return r;
+  }catch(e){ return null; }
+}
+async function orgDel(key){
+  const rec = await DB.get('blobs', key).catch(() => null); if(!rec) return;
+  await DB.del('blobs', key).catch(() => {});
+  if(rec.fileId) await DB.put('meta', {id: key, type: 'src', deleted: true, fileId: rec.fileId});   // 드라이브의 것은 다음 동기화 때 휴지통으로
+}
+/* 가리키는 원고가 없어진 틀 치우기. 막 만든 것은 원고보다 먼저 들어오므로 한 시간은 둔다 */
+async function orgSweep(dead){ for(const b of await DB.all('blobs')) if(dead(b.id) && Date.now() - (b.at || 0) > 3600000) await orgDel(b.id); }
+async function orgUp(D, folder){
+  const wait = (await DB.all('blobs')).filter(b => /^(src|org):/.test(b.id) && !b.up && b.blob && b.blob.size <= BIG); if(!wait.length) return;
+  const has = new Map((await srcQ(D)).map(f => [f.appProperties.wpId, f.id]));
+  for(const b of wait){
+    const res = has.has(b.id) ? {id: has.get(b.id)} : await D.upload(null, {name: '원본 · ' + safe(b.name || '책'), parents: [folder], mimeType: b.blob.type || 'application/octet-stream', appProperties: {kind: 'src', wpId: b.id, t: cut(b.name || '', 100)}}, b.blob, b.blob.type || 'application/octet-stream');
+    await DB.update('blobs', b.id, r => r ? Object.assign(r, {up: true, fileId: res.id}) : undefined);
+  }
+}
+
 /* ================= 읽던 자리 ================= */
 async function setPos(id, pos, extra){
   const now = Date.now();
@@ -135,7 +169,7 @@ async function setPos(id, pos, extra){
 async function forget(id){
   const m = await meta(id);
   if(!m) return;
-  await DB.del('books', id).catch(() => {}); await DB.del('blobs', id).catch(() => {});
+  await DB.del('books', id).catch(() => {}); await DB.del('blobs', id).catch(() => {}); await orgDel('src:' + id);
   if(m.fileId) await DB.put('meta', {id, type: m.type, deleted: true, fileId: m.fileId}); else await DB.del('meta', id);
   try{ localStorage.removeItem('wongo-tr-pos-' + id); }catch(e){}
   soon(500); render();
@@ -252,6 +286,8 @@ async function sync(){
         await patchMeta(m.id, cur => ({posDirty: (cur.posAt || 0) > (m.posAt || 0)}));
       }
     }
+    // 5. 원본·틀: 아직 드라이브에 없는 것만 한 번
+    await orgUp(D, folder);
     lastErr = null;
   }catch(e){
     lastErr = e;
@@ -323,6 +359,6 @@ let lastLook = 0;
 $('#openBtn').addEventListener('click', () => { render(); if(drive() && Date.now() - lastLook > 20000){ lastLook = Date.now(); sync(); } });
 render();
 
-window.__lib = {DB, meta, metas, trGet, trSave, trFetch, rememberRd, rdFile, setPos, forget, sync, soon, render, mergeTr, hashBlob, open,
+window.__lib = {DB, meta, metas, trGet, trSave, trFetch, rememberRd, rdFile, orgPut, orgGet, orgDel, orgSweep, setPos, forget, sync, soon, render, mergeTr, hashBlob, open,
   get live(){ return live; }, set live(v){ live = v; }};
 })();

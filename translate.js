@@ -5,12 +5,13 @@
    - 사람·땅 이름 표기와 인물 사이 말투는 '표기표'에 모아 다음 대목마다 함께 보낸다. AI가 보태고, 작가가 고칠 수 있다.
    - 책과 번역·읽던 자리는 서재(library.js)에 둔다. 이 기기에 보관되고, 드라이브에 연결돼 있으면 다른 기기와 이어진다.
      같은 책을 다시 열거나 불러오기 메뉴의 「이어 읽기」를 누르면 이어진다. 문단마다 ts(바뀐 때)를 적어 두 기기의 번역을 합친다.
-   - 「고치기」로 번역문을 직접 고치고(고친 문단은 다시 번역해도 그대로), 「원고로」로 편집할 수 있는 원고를 만든다.
+   - 「고치기」로 번역문을 직접 고치거나 번역이 안 된 문단을 써넣고(고친 문단은 다시 번역해도 그대로), 「발행」으로 원본 모양 그대로 전자책을 낸다.
+     「원고로」로 편집할 수 있는 원고를 만들면, 그 원고도 원본 모양으로 발행된다(origin.js). 원본 파일은 책을 열 때 서재에 함께 둔다.
    window.__tr = {openFile, openSaved, close} (+ 시험용 내부 함수) */
 (() => {
 'use strict';
-const W = window.__wongo, B = window.__books, AI = window.__ai, L = window.__lib;
-if(!W || !B || !AI || !L || typeof document === 'undefined') return;
+const W = window.__wongo, B = window.__books, AI = window.__ai, L = window.__lib, O = window.__orig;
+if(!W || !B || !AI || !L || !O || typeof document === 'undefined') return;
 const $ = s => document.querySelector(s);
 const toast = W.toast, narrow = W.narrow;
 const lsGet = k => { try{ return JSON.parse(localStorage.getItem('wongo-' + k)); }catch(e){ return null; } };
@@ -107,14 +108,17 @@ function txtBook(text, name){
   const lang = la ? la[1].trim().toLowerCase().slice(0, 2) : '';
   return {title: ti ? ti[1].trim() : stemOf(name), author: au ? au[1].trim() : '', lang: lang === 'en' || !lang ? 'en' : lang, paras};
 }
-async function loadSource(f){
+/* keep(원본 모양으로 내기): 빈 객체를 주면 원본을 다시 읽은 것(keep.bk, PDF는 keep.lay)을 담고, 문단마다 원본 문단(o)을 단다. 문단 번호는 번역할 때와 같다 */
+/* PDF는 문단을 가려 읽는 새 방식(seg 2)으로 연다. old: 그 전에 옮기던 책은 옛 방식 그대로여야 번역이 이어진다 */
+async function loadSource(f, keep, say, old){
   const kind = await B.sniff(f);
   if(kind === 'pdf'){   // 글이 들어 있는 PDF: 글을 뽑아 문단으로(books.js)
-    const bk = await B.pdfBook(f);
-    return {title: bk.title, author: '', lang: 'en', paras: bk.paras.map(p => { const t = B.paraText(p).trim(); return p.sep || isSepText(t) ? {m: '* * *', c: 0, s: 1} : {m: toMarkup(p.runs), c: p.chap || headish(t) ? 1 : 0, s: 0}; }).filter(p => p.s || p.m)};
+    if(keep) keep.lay = {};
+    const bk = await B.pdfBook(f, say, old ? null : {}, keep && Object.assign(keep.lay, {rich: !old})); if(keep) keep.bk = bk;
+    return {title: bk.title, author: '', lang: 'en', seg: old ? 0 : 2, paras: bk.paras.map(p => { const t = B.paraText(p).trim(); return Object.assign(p.sep || isSepText(t) ? {m: '* * *', c: 0, s: 1} : {m: toMarkup(p.runs), c: p.chap || headish(t) ? 1 : 0, s: 0}, keep ? {o: p} : {}); }).filter(p => p.s || p.m)};
   }
   if(kind === 'zip' && await B.isEpubFile(f)){
-    const bk = await B.epubBook(f), paras = [];
+    const bk = await B.epubBook(f, !!keep), paras = []; if(keep) keep.bk = bk;
     let carry = null;   // 건너뛴 문단(구텐베르크 안내 등)에 걸린 장 시작은 다음 문단으로
     for(const p of bk.paras){
       const q = p.pg ? null : {m: p.sep ? '* * *' : toMarkup(p.runs), c: p.chap ? 1 : 0, s: p.sep ? 1 : 0};
@@ -122,6 +126,7 @@ async function loadSource(f){
       const k = p.k ? p : carry; carry = null;
       if(k){ q.k = 1; if(k.kt) q.kt = k.kt; }
       if(p.h) q.h = 1;
+      if(keep) q.o = p;
       paras.push(q);
     }
     return {title: bk.title, author: bk.author, lang: (bk.lang || 'en').toLowerCase(), paras};
@@ -304,7 +309,7 @@ const touch = i => { bk.ts[i] = Date.now(); };
 function save(){
   if(!bk) return saveP;
   const rec = bk, c = counts();
-  const data = {id: rec.id, name: rec.name, title: rec.title, author: rec.author, lang: rec.lang, trTitle: rec.trTitle, paras: rec.paras, tr: rec.tr, ed: rec.ed, fail: rec.fail, tries: rec.tries, ts: rec.ts, gloss: rec.gloss, glossAt: rec.glossAt || 0, all: !!rec.all};
+  const data = {id: rec.id, name: rec.name, title: rec.title, author: rec.author, lang: rec.lang, trTitle: rec.trTitle, paras: rec.paras, tr: rec.tr, ed: rec.ed, fail: rec.fail, tries: rec.tries, ts: rec.ts, gloss: rec.gloss, glossAt: rec.glossAt || 0, all: !!rec.all, seg: rec.seg || 0};
   saveP = saveP.then(() => L.trSave(data, {pct: c.pct, chs: rec.chaps.length})).catch(e => { toast(e && e.name === 'QuotaExceededError' ? '기기 저장 공간이 부족해 번역을 보관하지 못했습니다' : '번역을 기기에 보관하지 못했습니다', 6000); });
   return saveP;
 }
@@ -352,14 +357,14 @@ async function runJob(job, me){
   let got = 0;
   for(const [n, v] of p.out){
     if(!v || (!whole && n === p.last)) continue;   // 끊긴 답의 마지막 문단은 덜 왔을 수 있다
-    const i = job.idx[n - 1]; if(bk.tr[i] != null) continue;
+    const i = job.idx[n - 1]; if(bk.tr[i] != null || edDirty.has(i)) continue;
     bk.tr[i] = v; delete bk.tries[i]; touch(i); got++;
     for(const k of (job.grp && job.grp.get(i) || []).slice(1)) if(bk.tr[k] == null){ bk.tr[k] = ''; delete bk.tries[k]; touch(k); }   // 함께 옮긴 조각
   }
   if(p.title && !bk.trTitle){ bk.trTitle = p.title; head(); }
   addGloss(p.gl, p.tone);
   if(whole){   // 빠뜨린 문단: 두 번 빠지면 원문으로 둔다
-    for(let n = 1; n <= k; n++){ const i = job.idx[n - 1]; if(bk.tr[i] == null){ bk.tries[i] = (bk.tries[i] || 0) + 1; if(bk.tries[i] >= 2){ bk.fail[i] = 1; touch(i); } } }
+    for(let n = 1; n <= k; n++){ const i = job.idx[n - 1]; if(bk.tr[i] == null && !edDirty.has(i)){ bk.tries[i] = (bk.tries[i] || 0) + 1; if(bk.tries[i] >= 2){ bk.fail[i] = 1; touch(i); } } }
   }
   if(got || whole) save();
   paintJob(job);
@@ -436,13 +441,14 @@ function paint(i){
   i = headOf(i);
   const sec = els.get(i); if(!sec) return;
   const t = trOf(i), k = sec.querySelector('.k');
+  if(k && k === document.activeElement && k.isContentEditable) return;   // 지금 쓰고 있는 문단
   sec.classList.toggle('has', t != null);
   sec.classList.toggle('fail', !!bk.fail[i] && t == null);
   sec.classList.toggle('ed', !!bk.ed[i]);
   sec.classList.remove('live');
   if(k){
     if(t != null) fill(k, t); else k.textContent = '';
-    if(view.edit && t != null) k.contentEditable = 'true'; else k.removeAttribute('contenteditable');
+    if(view.edit) k.contentEditable = 'true'; else k.removeAttribute('contenteditable');
   }
   relayoutSoon();   // 번역문이 들어오면 쪽 나눔이 바뀐다
 }
@@ -452,8 +458,8 @@ function live(job, text){
   if(job.ch !== view.ch) return;
   const p = parseOut(text, job.idx.length);
   for(const [n, v] of p.out){
-    const i = job.idx[n - 1], sec = els.get(i); if(!sec || bk.tr[i] != null) continue;
-    const k = sec.querySelector('.k'); if(!k) continue;
+    const i = job.idx[n - 1], sec = els.get(i); if(!sec || bk.tr[i] != null || edDirty.has(i)) continue;
+    const k = sec.querySelector('.k'); if(!k || k === document.activeElement) continue;
     fill(k, v); sec.classList.add('has'); sec.classList.toggle('live', n === p.last);
   }
   relayoutSoon();
@@ -479,14 +485,28 @@ function foot(){
     return;
   }
   if(tq.stopped){ st.textContent = '번역을 멈췄습니다.'; act.hidden = false; act.textContent = '이어서 번역'; act.onclick = resume; return; }
-  if(c.done >= c.all){ st.textContent = '책 전체를 번역했습니다. 「원고로」를 누르면 편집할 수 있는 원고가 됩니다.'; return; }
+  const miss = c.done >= c.all ? fails() : [];
+  if(miss.length){ st.textContent = '번역이 안 된 문단이 ' + miss.length + '곳 있습니다. 원문으로 남아 있습니다.'; act.hidden = false; act.textContent = '찾아가 쓰기'; act.onclick = nextFail; return; }
+  if(c.done >= c.all){ st.textContent = '책 전체를 번역했습니다. 「발행」을 누르면 원본 모양 그대로 전자책이 됩니다.'; return; }
   st.textContent = chapterLeft(view.ch) ? '' : '이 장은 번역을 마쳤습니다.';
+}
+/* 번역이 안 된 문단(AI가 거절했거나 두 번 빠뜨린 것) 찾아가기: 지금 자리 다음 것부터 돌아가며, 고치기를 켜고 빈칸에 커서를 둔다 */
+const fails = () => Object.keys(bk.fail).map(Number).filter(i => bk.fail[i] && bk.tr[i] == null && bk.paras[i] && !bk.paras[i].x && headOf(i) === i).sort((a, b) => a - b);
+let failAt = -1;
+function nextFail(){
+  const fs = fails(); if(!fs.length) return;
+  const i = fs.find(k => k > failAt) ?? fs[0]; failAt = i;
+  const ch = bk.chaps.findIndex(c => i >= c.a && i < c.b);
+  if(!view.edit) setEdit(true, true);
+  go(ch, {ch, p: i, f: 0});
+  setTimeout(() => { const s = els.get(i), k = s && s.querySelector('.k'); if(k){ k.focus({preventScroll: true}); goPos({ch, p: i, f: 0}); } }, 180);
 }
 function go(ch, pos){
   if(!bk) return;
   ch = Math.max(0, Math.min(bk.chaps.length - 1, ch));
   closeMsMenu();
   const moved = ch !== view.ch || !els.size;
+  if(edDirty.size) flushEdits();
   view.ch = ch; render(); chapterList();
   layout(); pg.anchor = null;
   if(pos && pos.last) show(pg.n - 1, false);   // 앞 장의 끝으로 넘어온 경우
@@ -652,13 +672,13 @@ scroller.addEventListener('wheel', e => {
 }, {passive: false});
 
 /* 고치기: 번역문을 직접 고친다. 문단 나누기(엔터)는 막고, 붙여 넣기는 글만 */
-function setEdit(on){
+function setEdit(on, quiet){
   view.edit = !!on;
   $('#trEdit').setAttribute('aria-pressed', String(view.edit));
   doc.classList.toggle('editing', view.edit);
   if(view.edit && view.v === 'src') setView('both');
   for(const i of els.keys()) paint(i);
-  if(view.edit) toast('번역문을 눌러 고치세요. 고친 문단은 다시 번역해도 그대로 둡니다.', 4000);
+  if(view.edit && !quiet) toast('번역문을 눌러 고치세요. 번역이 안 된 문단은 원문 위 빈칸에 직접 쓰면 됩니다. 고친 문단은 다시 번역해도 그대로 둡니다.', 5000);
   if(view.edit && reader.classList.contains('full')) setFull(false);
 }
 $('#trEdit').onclick = () => setEdit(!view.edit);
@@ -672,11 +692,14 @@ function flushEdits(){
   if(!bk || !edDirty.size) return;
   for(const i of edDirty){
     const sec = els.get(i), k = sec && sec.querySelector('.k'); if(!k) continue;
-    bk.tr[i] = domToMarkup(k); bk.ed[i] = 1; delete bk.fail[i]; touch(i); sec.classList.add('ed');
+    const v = domToMarkup(k); if(!v && (bk.tr[i] == null || sec.classList.contains('mine'))){ if(bk.tr[i] != null){ delete bk.tr[i]; delete bk.ed[i]; bk.fail[i] = 1; touch(i); } continue; }   // 안 옮긴 문단에 썼다가 지우면 다시 안 옮긴 문단으로
+    if(bk.tr[i] == null) sec.classList.add('mine');   // 새로 써넣는 동안에는 원문을 그대로 보인다
+    bk.tr[i] = v; bk.ed[i] = 1; delete bk.fail[i]; touch(i); sec.classList.add('ed');
     for(const f of fols(i)) if(bk.tr[f] !== ''){ bk.tr[f] = ''; bk.ed[f] = 1; delete bk.fail[f]; touch(f); }   // 이어 붙여 보이던 조각도 고친 글에 들어 있다
   }
-  edDirty.clear(); save();
+  edDirty.clear(); save(); foot(); info();
 }
+doc.addEventListener('focusout', e => { const k = e.target.closest && e.target.closest('.k'), sec = k && k.parentNode; if(!sec || !bk) return; flushEdits(); if(sec.classList.contains('mine')){ sec.classList.remove('mine'); setTimeout(() => { if(bk) paint(+sec.dataset.i); chapterList(); }, 0); } });
 doc.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.closest && e.target.closest('.k')) e.preventDefault(); });
 doc.addEventListener('paste', e => {
   if(!(e.target.closest && e.target.closest('.k'))) return;
@@ -701,8 +724,8 @@ $('#trMsBtn').onclick = e => {
   m.style.left = Math.round(Math.max(8, Math.min(r.left - rr.left, rr.width - m.offsetWidth - 8))) + 'px';
 };
 reader.addEventListener('click', e => { if(!$('#trMsMenu').hidden && !e.target.closest('#trMsMenu')) closeMsMenu(); });
-async function toMs(all){
-  closeMsMenu(); flushEdits();
+/* 번역본의 문단(글만). all: 덜 옮긴 장도(안 옮긴 문단은 원문) */
+function trParas(all){
   const paras = []; let chs = 0, chars = 0;
   bk.chaps.forEach((c, k) => {
     if(!all && chapterLeft(k)) return;
@@ -711,14 +734,88 @@ async function toMs(all){
       const p = bk.paras[i]; if(p.x || headOf(i) !== i) continue;
       const tx = p.s ? null : trOf(i), runs = p.s ? [{t: '* * *', b: false, i: false}] : fromMarkup(tx != null ? tx : srcOf(i)).map(r => ({t: r.t.replace(new RegExp(STAR, 'g'), '*'), b: r.b, i: r.i}));
       chars += runs.reduce((s, r) => s + r.t.replace(/\s/g, '').length, 0);
-      paras.push({runs, chap: isHead(p)});
+      if(runs.some(r => r.t.trim())) paras.push({runs, chap: isHead(p)});
     }
   });
+  return {paras, chs, chars};
+}
+/* 지금까지의 번역을 문단마다 할 일로 옮겨 적는다(발행하는 동안 번역이 더 들어와도 흔들리지 않게).
+   gone: 숨긴 쪽 머리글·앞 문단에 이어 붙인 조각, del: 싣지 않는 장, src: 원문 그대로, runs: 번역문 */
+function snap(all){
+  const cut = new Set(); if(!all) bk.chaps.forEach((c, k) => { if(chapterLeft(k)) for(let i = c.a; i < c.b; i++) cut.add(i); });
+  return bk.paras.map((p, i) => {
+    if(p.x || headOf(i) !== i) return {gone: 1};
+    if(cut.has(i)) return {del: 1};
+    if(p.s) return {};
+    const t = trOf(i); if(t == null && !fols(i).length) return {src: 1};
+    if(t != null && !t.trim()) return {del: 1};
+    return {runs: fromMarkup(t != null ? t : srcOf(i)).map(r => ({t: r.t.replace(new RegExp(STAR, 'g'), '*'), b: r.b, i: r.i}))};
+  }).map((a, i) => Object.assign(a, {head: isHead(bk.paras[i]), fols: fols(i)}));
+}
+/* 원본 파일 + 번역 → 원본 모양의 책. 원본을 번역할 때와 똑같이 다시 읽어 문단 번호를 맞춘다 */
+async function remade(f, rec, acts, say){
+  const id = rec.id, keep = {}, src = await loadSource(f, keep, say, rec.seg !== 2);
+  if(src.paras.length !== acts.length || await hashOf(src) !== id) throw new Error('other_book');
+  if(!keep.lay){
+    const plan = new Map(), heads = new Set();
+    for(const p of keep.bk.all) if(p.pg) plan.set(p, {del: 1});   // 구텐베르크 안내·약관(번역 모드에도 안 나온다)
+    src.paras.forEach((q, i) => { const a = acts[i]; if(a.runs || a.gone || a.del || a.src) plan.set(q.o, a); if(a.head) heads.add(q.o); });
+    return {k: 'epub', epub: o => O.epubRemake(keep.bk, plan, {title: o.title, tr: true, isHead: p => heads.has(p), cover: o.cover})};
+  }
+  const on = new Map(), ps = [];
+  src.paras.forEach((q, i) => { const a = acts[i]; if(a.gone) return; const p = {runs: q.o.runs, chap: a.head, sep: !!q.s, al: q.o.al, ln: q.o.ln.concat(...a.fols.map(k => src.paras[k].o.ln))}; on.set(p, a); ps.push(p); });
+  const look = O.dress(Object.assign(O.lookOf(ps, keep.lay), {cover: keep.lay.cover}), p => { const a = on.get(p); return a.del ? null : {runs: a.runs || p.runs, chap: p.chap, sep: p.sep}; });
+  return {k: 'look', look};
+}
+const pageSay = say => (i, n) => { if(n > 8 && i % 5 === 0) say('원본 PDF의 모양을 재는 중… ' + i + ' / ' + n + '쪽'); };
+/* 발행 창에 줄 maker */
+async function makerFor(rec, f){
+  const kind = await B.sniff(f), pdf = kind === 'pdf'; if(!pdf && !(kind === 'zip' && await B.isEpubFile(f))) return null;
+  return {k: pdf ? 'look' : 'epub',
+    async cover(){ if(!pdf) return O.epubCover(f); const im = await B.pdfCover(f); return im ? O.loadImg(new Blob([im.data], {type: 'image/jpeg'})) : null; },
+    async epub(o){
+      if(bk !== rec) throw new Error('empty');
+      flushEdits(); const r = await remade(f, rec, snap(!o.doneOnly), pageSay(o.say));
+      return r.look ? O.lookEpub(r.look, o.title, await B._.toJpeg(o.canvas)) : r.epub(o);
+    }};
+}
+const srcKey = id => 'src:' + id, bookLike = n => /\.(epub|pdf)$/i.test(n || '');
+const srcFile = async id => { const r = await L.orgGet(srcKey(id)); return r ? new File([r.blob], r.name || 'book') : null; };
+/* 발행: 번역 화면에서 바로 전자책으로 */
+$('#trPub').onclick = async () => {
+  if(!bk) return; closeMsMenu(); flushEdits();
+  const rec = bk, title = bk.trTitle || bk.title, f = await srcFile(bk.id); if(bk !== rec) return;
+  const left = bk.paras.filter((p, i) => !p.s && !p.x && headOf(i) === i && bk.tr[i] == null && p.m.trim()).length, undone = bk.chaps.filter((c, k) => chapterLeft(k)).length;
+  const d = {key: 'tr:' + bk.id, stem: title, title, name: title, first: '', from: '번역본', mode: 'text', paras: trParas(true).paras, mk: f ? await makerFor(rec, f).catch(() => null) : null};
+  if(d.mk) d.mode = 'orig';
+  else if(!f && bookLike(bk.name)) d.need = async g => {   // 이 바꿈 전에 옮긴 책: 원본을 한 번 받아 둔다
+    if(await hashOf(await loadSource(g, null, null, rec.seg !== 2)) !== rec.id) throw new Error('other_book');
+    await L.orgPut(srcKey(rec.id), g, {n: g.name}).catch(() => {}); return makerFor(rec, g);
+  };
+  if(undone && undone < bk.chaps.length) d.part = {text: '아직 옮기지 않은 문단 ' + left.toLocaleString() + '곳은 원문 그대로 실립니다. 번역을 마친 장은 ' + (bk.chaps.length - undone) + '개, 모두 ' + bk.chaps.length + '개입니다.', paras: only => trParas(!only).paras};
+  B.openEpub([d]);
+  if(!d.part && left) $('#epMsg').textContent = '번역이 안 된 문단 ' + left.toLocaleString() + '곳은 원문 그대로 실립니다.';
+};
+async function toMs(all){
+  closeMsMenu(); flushEdits();
+  const {paras, chs, chars} = trParas(all), rec = bk;
   if(!paras.length){ toast('아직 다 옮긴 장이 없습니다', 4000); return; }
   const title = bk.trTitle || bk.title;
-  await save(); close(true);
-  await W.newMs(title, W.parasToHtml(paras));
-  W.notice('「' + title + '」 번역 원고를 만들었습니다 · ' + chs + '장 · ' + chars.toLocaleString() + '자. 번역 모드의 책과 번역은 이 기기에 그대로 남아 있습니다.');
+  await save();
+  // 원본 모양을 원고에 딸려 보낸다: 고친 뒤 「전자책으로 발행」하면 그 모양으로 나온다
+  let org = null; const f = await srcFile(rec.id);
+  if(f){
+    const say = t => toast(t, 60000); say('원고를 만드는 중…');
+    try{
+      const r = await remade(f, rec, snap(all), pageSay(say));
+      org = r.look ? await O.keep(await O.packLook(r.look), 'look', title + '.pdf') : await O.keep(await r.epub({title}), 'epub', title + '.epub');
+    }catch(e){ console.warn('원본 모양을 옮기지 못함', e); }
+    $('#toast').hidden = true;
+  }
+  if(bk !== rec) return;
+  close(true);
+  await W.newMs(title, W.parasToHtml(paras), '', org);
+  W.notice('「' + title + '」 번역 원고를 만들었습니다 · ' + chs + '장 · ' + chars.toLocaleString() + '자. ' + (org ? '고친 뒤 저장 메뉴의 「전자책으로 발행」을 누르면 원본 모양 그대로 나옵니다.' : bookLike(rec.name) ? '원본 파일이 보관돼 있지 않아 글만 옮겼습니다. 같은 파일을 번역 모드로 한 번 다시 열고 만들면 원본 모양까지 따라옵니다.' : '') + ' 번역 모드의 책과 번역은 그대로 남아 있습니다.');
 }
 $('#trMsDone').onclick = () => toMs(false);
 $('#trMsAll').onclick = () => toMs(true);
@@ -853,11 +950,16 @@ function start(rec, pos, src){
 async function openFile(f){
   shell(f.name);
   try{
-    const src = await loadSource(f);
+    const say = (i, n) => { if(n > 20 && i % 10 === 0 && doc.firstChild) doc.firstChild.textContent = 'PDF에서 글을 뽑는 중… ' + i + ' / ' + n + '쪽'; };
+    let src = await loadSource(f, null, say), id = await hashOf(src);
     if(!src.paras.some(p => !p.s && p.m.trim())) throw new Error('empty');
-    const id = await hashOf(src);
-    const rec = await L.trGet(id), m = await L.meta(id);
+    if(src.seg === 2 && !(await L.meta(id)) && (await L.metas()).some(m => m.type === 'tr' && m.title === src.title)){   // 옛 방식으로 읽어 옮기던 책이면 그쪽을 잇는다
+      const s0 = await loadSource(f, null, say, true), id0 = await hashOf(s0); if(await L.meta(id0)){ src = s0; id = id0; }
+    }
+    const m = await L.meta(id);
+    let rec = await L.trGet(id); if(!rec && m && m.stub) rec = await L.trFetch(id).catch(() => null);   // 다른 기기에서 옮기던 책
     if(reader.hidden) return;
+    if(await B.isBookFile(f)) L.orgPut(srcKey(id), f, {n: f.name}).catch(() => {});   // 원본 모양으로 발행할 때 쓴다
     start(rec || Object.assign(src, {id, name: f.name, trTitle: '', tr: {}, ed: {}, fail: {}, tries: {}, ts: {}, gloss: '', glossAt: 0, all: false}), m && m.pos, src);
   }catch(e){
     if(reader.hidden) return;
@@ -898,7 +1000,7 @@ $('#trBtn').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key ===
 
 /* ================= 키 ================= */
 window.addEventListener('keydown', e => {
-  if(reader.hidden || reader.classList.contains('under')) return;
+  if(reader.hidden || reader.classList.contains('under') || !$('#epubDlg').hidden || !$('#drvDlg').hidden) return;
   if(e.key === 'Escape'){
     e.preventDefault(); e.stopPropagation();
     if(!$('#trDlg').hidden) closeDlg(); else if(!$('#trMsMenu').hidden) closeMsMenu(); else if(reader.classList.contains('full')) setFull(false); else close();
@@ -920,5 +1022,5 @@ window.addEventListener('keydown', e => {
 }, true);
 window.addEventListener('pagehide', () => { if(bk){ flushEdits(); savePos(); } });
 
-window.__tr = {openFile, openSaved, close, _: {toMarkup, fromMarkup, domToMarkup, txtBook, chaptersOf, parseOut, cutMeta, pageMarks, trOf: i => trOf(i), buildPrompt: j => buildPrompt(j), chunkOf: (c, l) => chunkOf(c, l), state: () => ({bk, view, tq}), posNow}};
+window.__tr = {openFile, openSaved, close, _: {loadSource, hashOf, toMarkup, fromMarkup, domToMarkup, txtBook, chaptersOf, parseOut, cutMeta, pageMarks, trOf: i => trOf(i), buildPrompt: j => buildPrompt(j), chunkOf: (c, l) => chunkOf(c, l), state: () => ({bk, view, tq}), posNow}};
 })();

@@ -500,7 +500,7 @@ async function epubPkg(f){
     if(spine.some(s => locked.has(s.it.href))) throw new Error('epub_drm');
   }
   const meta = tag => { const e = opf.getElementsByTagNameNS('*', tag)[0]; return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
-  return {z, XP, spine, opf, items, title: meta('title'), author: meta('creator'), lang: meta('language')};
+  return {z, XP, spine, opf, opfPath, items, title: meta('title'), author: meta('creator'), lang: meta('language')};
 }
 /* 책의 차례(목차): EPUB3 nav(epub:type="toc")가 둘 넘게 가리키면 그것, 아니면 EPUB2 NCX → [{file, frag, label}] 읽는 순서대로 */
 async function epubToc(pkg){
@@ -624,18 +624,20 @@ async function rdEpub(f, token){
 /* ---- EPUB → 문단 모델: 원고로 바꾸기·번역 모드가 쓴다 ----
    차례 순서대로 글만 문단으로 옮긴다. 제목 태그(h1~h6)는 장 제목(chap), <hr>는 별표 줄(sep), 그림·표 모양·스타일은 버린다.
    기울임·굵게는 살린다. 구텐베르크 책 앞뒤의 안내·약관 글에는 pg를 붙여 둔다(번역 모드는 건너뛴다).
-   → {title, author, lang, paras: [{runs:[{t,b,i}], chap, lv, sep, pg}]} */
+   → {title, author, lang, paras: [{runs:[{t,b,i}], chap, lv, sep, pg}]}
+   keep(원본 모양으로 내기, origin.js): 문단마다 그 글이 든 원본의 글 마디(nodes)·줄 나눔(brs, endBr)·별표 줄(el)·파일(file)과,
+   차례 항목이 닿는 문단(toc의 at), 연 파일들(files)을 함께 돌려준다. 문단을 나누는 방식은 같다 */
 const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'pre', 'dt', 'dd', 'td', 'th', 'figcaption', 'caption', 'section', 'article', 'header', 'footer', 'aside', 'nav', 'table', 'tbody', 'thead', 'tfoot', 'tr', 'ul', 'ol', 'dl', 'figure', 'center', 'address', 'body', 'main', 'hgroup']);
 const SKIP = new Set(['img', 'image', 'svg', 'math', 'rt', 'rp']);
 const PG_START = /\*{3}\s*START OF (THE|THIS) PROJECT GUTENBERG/i, PG_END = /\*{3}\s*END OF (THE|THIS) PROJECT GUTENBERG/i;
-async function epubBook(f){
-  const pkg = await epubPkg(f), paras = [];
+async function epubBook(f, keep){
+  const pkg = await epubPkg(f), paras = [], files = [], skips = []; let here = '';
   // 장 시작(k): 책 차례가 가리키는 자리. 쓸 만한 차례가 없으면 파일 첫머리와 책 CSS의 새 쪽 규칙.
   // 문단을 나누는 방식·글은 바꾸지 않는다(번역 모드의 책 번호가 글로 정해지므로)
   const lin = new Set(pkg.spine.filter(s => s.linear && !/\bnav\b/.test(s.it.props)).map(s => s.it.href));
   const toc = (await epubToc(pkg)).filter(e => lin.has(e.file)), useToc = toc.length >= 2, memo = new Map();
-  let pend = null, tg = null, brkB = null;
-  const mark = lab => { if(!pend) pend = []; if(lab && !pend.includes(lab)) pend.push(lab); };
+  let pend = null, tg = null, brkB = null, pendE = [];
+  const mark = (lab, e) => { if(!pend) pend = []; if(lab && !pend.includes(lab)) pend.push(lab); if(e) pendE.push(e); };
   let cur = null;
   const end = () => {
     if(!cur) return;
@@ -645,32 +647,38 @@ async function epubBook(f){
     if(cur.runs.some(r => r.t.trim())) paras.push(cur);
     cur = null;
   };
-  const add = (t, c) => {
+  const add = (t, c, n) => {
     if(!cur){
       if(!t.trim()) return;
       cur = {runs: [], chap: !!c.h, lv: c.h || 0, sep: false, pg: c.pg}; t = t.replace(/^\s+/, '');
       if(pend){ cur.k = 1; if(pend.length) cur.kt = pend.join(' ').slice(0, 120); pend = null; }
+      if(keep){ cur.nodes = []; cur.brs = []; cur.file = here; for(const e of pendE) e.at = cur; } pendE = [];
     }
+    if(keep && n) cur.nodes.push(n);
     const l = cur.runs[cur.runs.length - 1];
     if(l && l.b === c.b && l.i === c.i) l.t += t; else cur.runs.push({t, b: c.b, i: c.i});
   };
   function walk(node, c){
-    for(const n of node.childNodes){
+    for(const n of [...node.childNodes]){
       if(n.nodeType === 3){
-        if(c.pre){ n.nodeValue.split('\n').forEach((ln, k) => { if(k) end(); add(ln.replace(/\t/g, ' '), c); }); }
-        else add(n.nodeValue.replace(/[ \t\n\r\f]+/g, ' '), c);
+        if(c.pre && keep){   // 줄마다 글 마디를 나눠 두어야 한 줄만 바꿀 수 있다
+          n.nodeValue.split('\n').forEach((ln, k) => { if(k){ end(); node.insertBefore(node.ownerDocument.createTextNode('\n'), n); } const x = node.insertBefore(node.ownerDocument.createTextNode(ln), n); add(ln.replace(/\t/g, ' '), c, x); });
+          n.remove();
+        }
+        else if(c.pre){ n.nodeValue.split('\n').forEach((ln, k) => { if(k) end(); add(ln.replace(/\t/g, ' '), c); }); }
+        else add(n.nodeValue.replace(/[ \t\n\r\f]+/g, ' '), c, n);
         continue;
       }
       if(n.nodeType !== 1) continue;
       const tag = n.localName.toLowerCase();
       if(DROP.has(tag) || SKIP.has(tag)) continue;
-      if(tag === 'br'){ if(c.h) add(' ', c); else end(); continue; }
-      if(tag === 'hr'){ end(); paras.push({runs: [{t: '* * *', b: false, i: false}], chap: false, lv: 0, sep: true, pg: c.pg}); continue; }
+      if(tag === 'br'){ if(c.h){ add(' ', c); if(keep && cur) cur.brs.push(n); } else { if(keep && cur) cur.endBr = n; end(); } continue; }
+      if(tag === 'hr'){ end(); paras.push({runs: [{t: '* * *', b: false, i: false}], chap: false, lv: 0, sep: true, pg: c.pg, ...(keep ? {el: n, nodes: [], file: here} : {})}); continue; }
       const id = n.getAttribute('id') || '', cls = n.getAttribute('class') || '';
-      if(tg){ const ls = (id && tg.get(id)) || (n.getAttribute('name') && tg.get(n.getAttribute('name'))); if(ls) ls.forEach(mark); }
+      if(tg){ const ls = (id && tg.get(id)) || (n.getAttribute('name') && tg.get(n.getAttribute('name'))); if(ls) ls.forEach(e => mark(e.label, e)); }
       if(brkB && (brkB.has(n) || BRK_B.test(';' + (n.getAttribute('style') || '')))) mark('');
       const k = Object.assign({}, c);
-      if(/\b(pagenum|pageno|page-?number)\b/i.test(cls)) continue;   // 종이책 쪽 번호 표시는 버린다
+      if(/\b(pagenum|pageno|page-?number)\b/i.test(cls)){ if(keep) skips.push(n); continue; }   // 종이책 쪽 번호 표시는 버린다
       if(/^pg-(header|footer)/i.test(id) || /\bpg-boilerplate\b/i.test(cls)) k.pg = true;
       if(/^h[1-6]$/.test(tag)) k.h = +tag[1];
       if(tag === 'i' || tag === 'em' || tag === 'cite' || tag === 'dfn' || tag === 'var') k.i = true;
@@ -682,12 +690,12 @@ async function epubBook(f){
   for(const s of pkg.spine){
     if(!s.linear || /\bnav\b/.test(s.it.props)) continue;
     const text = await pkg.z.text(s.it.href); if(text == null) continue;
-    const body = spineDoc(pkg.XP, text);
+    const body = spineDoc(pkg.XP, text); here = s.it.href; if(keep) files.push({href: here, body});
     if(useToc){
       tg = new Map();
       for(const e of toc) if(e.file === s.it.href){
-        if(!e.frag || e.frag === body.getAttribute('id')) mark(e.label);
-        else { if(!tg.has(e.frag)) tg.set(e.frag, []); tg.get(e.frag).push(e.label); }
+        if(!e.frag || e.frag === body.getAttribute('id')) mark(e.label, e);
+        else { if(!tg.has(e.frag)) tg.set(e.frag, []); tg.get(e.frag).push(e); }
       }
     } else { mark(''); brkB = (await fileBreaks(pkg.z, body, s.it.href, memo)).b; }
     walk(body, {b: false, i: false, h: 0, pre: false, pg: false});
@@ -726,7 +734,7 @@ async function epubBook(f){
       q.h = 1; rest = rest.replace(t, '');
     }
   });
-  return {title: pkg.title || stemOf(f.name), author: pkg.author, lang: pkg.lang, paras: out};
+  return Object.assign({title: pkg.title || stemOf(f.name), author: pkg.author, lang: pkg.lang, paras: out}, keep ? {pkg, all: paras, toc, files, skips} : {});
 }
 async function isEpubFile(f){
   const kind = await sniff(f);
@@ -823,6 +831,11 @@ async function openPdf(f){
   try{ return await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), cMapUrl: at('cmaps/'), cMapPacked: true, standardFontDataUrl: at('standard_fonts/'), wasmUrl: at('wasm/')}).promise; }
   catch(e){ throw new Error(e && e.name === 'PasswordException' ? 'pdf_password' : 'pdf_bad'); }
 }
+/* 첫 쪽이 표지 그림이면 그 쪽을 그림으로(아니면 null) */
+async function pdfCover(f){
+  let pdf; try{ const {lib} = await loadPdfLib(); pdf = await openPdf(f); const page = await pdf.getPage(1); return pdfPics(lib, await page.getOperatorList(), page.view).some(p => p.cover > 0.5) ? (await pdfShot(page, null, 1600, .9))[0] : null; }
+  catch(e){ return null; }finally{ pdfFree(pdf); }
+}
 /* 「쪽 그대로」(그래픽노블·스캔한 책): 쪽마다 그림 한 장. only를 주면 앞에서 그만큼만 */
 async function pdfPages(f, onProgress, only){
   const pdf = await openPdf(f), out = [];
@@ -832,9 +845,13 @@ async function pdfPages(f, onProgress, only){
   }finally{ pdfFree(pdf); }
   return out;
 }
-/* rich(발행·편집 모드): 굵게·기울임, 가운데·오른쪽 줄, 그림도 살린다. 번역 모드는 쓰지 않는다 — 번역 책 번호가 문단 글에서 나와, 바꾸면 옮기던 책이 끊긴다.
-   rich.pages: 쪽이 거의 다 그림인 책이면 pdf_pages로 알린다 */
-async function pdfBook(f, onProgress, rich){
+const CH_NO = /^(제?\s*\d+\s*[장부막편화권]?|(chapter|part|book)\s+[\w-]+|[ivxlc]+|프롤로그|에필로그)[.:]?$/i;   // 장 번호만 있는 제목 줄
+/* rich: 굵게·기울임, 가운데·오른쪽 줄, 그림도 살리고, 장 이름 머리글·들여 넣은 덩어리(편지·인용)·두 줄 제목을 가려 읽는다.
+   번역 모드는 새로 여는 책에만 쓴다 — 번역 책 번호가 문단 글에서 나와, 문단 나눔이 바뀌면 옮기던 책이 끊긴다. 그래서 rich가 아닌 쪽의 나눔은 손대지 않는다.
+   rich.pages: 쪽이 거의 다 그림인 책이면 pdf_pages로 알린다
+   lay(원본 모양으로 내기, origin.js): 빈 객체를 주면 쪽 크기·그림·뺀 머리글(lay.pages)·본문 크기(lay.body)와 문단마다 원본의 줄(p.ln)을 담아 준다.
+   문단을 나누는 방식은 lay가 있든 없든 같다 */
+async function pdfBook(f, onProgress, rich, lay){
   const {lib, at} = await loadPdfLib();
   let pdf;
   try{ pdf = await lib.getDocument({data: new Uint8Array(await f.arrayBuffer()), cMapUrl: at('cmaps/'), cMapPacked: true, standardFontDataUrl: at('standard_fonts/'), wasmUrl: at('wasm/')}).promise; }
@@ -843,8 +860,9 @@ async function pdfBook(f, onProgress, rich){
   try{
     try{ const md = await pdf.getMetadata(); title = String((md && md.info && md.info.Title) || '').trim(); }catch(e){}
     for(let i = 1; i <= pdf.numPages; i++){
-      const page = await pdf.getPage(i);
-      if(rich){
+      const page = await pdf.getPage(i), info = lay && {w: page.view[2] - page.view[0], h: page.view[3] - page.view[1], x: page.view[0], y: page.view[1], pics: [], cut: []};
+      if(lay) (lay.pages || (lay.pages = [])).push(info);
+      if(rich || lay){
         const ops = await page.getOperatorList(), tc = await page.getTextContent(), memo = new Map();
         const flagOf = it => {
           if(!memo.has(it.fontName)){
@@ -853,8 +871,9 @@ async function pdfBook(f, onProgress, rich){
           }
           const t = it.transform; return memo.get(it.fontName) | (Math.abs(t[1]) < 0.01 && t[2] > Math.abs(t[3]) * 0.1 ? 2 : 0);
         };
-        const ls = [];
-        for(const l of pdfLines(tc.items, flagOf).sort((a, b) => Math.abs(a.y - b.y) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : b.y - a.y)){   // 글꼴이 바뀌며 한 줄이 토막 났으면 다시 잇는다
+        const raw = pdfLines(tc.items, flagOf), ls = [];
+        if(!rich) ls.push(...raw.sort((a, b) => b.y - a.y || a.x - b.x));
+        else for(const l of raw.sort((a, b) => Math.abs(a.y - b.y) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : b.y - a.y)){   // 글꼴이 바뀌며 한 줄이 토막 났으면 다시 잇는다
           const o = ls[ls.length - 1], gap = o ? l.x - o.end : 0;
           if(o && Math.abs(o.y - l.y) < Math.min(o.size, l.size) * 0.3 && gap > -o.size * 0.5 && gap < o.size * 2){
             const sp = o.sp || gap > o.size * 0.2;
@@ -864,9 +883,13 @@ async function pdfBook(f, onProgress, rich){
         }
         let pics = pdfPics(lib, ops, page.view);
         if(pics.some(p => p.cover > 0.5)) drawn++;
-        if(rich.pages && i === Math.min(12, pdf.numPages) && drawn >= i * 0.7) throw new Error('pdf_pages');
+        if(rich && rich.pages && i === Math.min(12, pdf.numPages) && drawn >= i * 0.7) throw new Error('pdf_pages');
         pics = pics.filter(p => ls.reduce((s, l) => s + (l.x >= p.x0 - 2 && l.end <= p.x1 + 2 && l.y >= p.y0 && l.y <= p.y1 ? l.text.length : 0), 0) < 60);   // 글 뒤에 깔린 바탕 그림은 뺀다
-        if(pics.length && rich.pics) (await pdfShot(page, pics, 1400, .88)).forEach((im, k) => ls.push({pic: im, y: pics[k].y1, y0: pics[k].y0}));
+        if(pics.length && (lay || rich.pics)){
+          const im = await pdfShot(page, pics, 1400, .88);
+          if(lay){ info.pics = pics.map((p, k) => Object.assign({im: im[k]}, p)); if(i === 1 && pics.some(p => p.cover > 0.5)) lay.cover = (await pdfShot(page, null, 1600, .9))[0]; }
+          if(rich && rich.pics) im.forEach((x, k) => ls.push({pic: x, y: pics[k].y1, y0: pics[k].y0}));
+        }
         pages.push(ls);
       } else pages.push(pdfLines((await page.getTextContent()).items).sort((a, b) => b.y - a.y || a.x - b.x));
       page.cleanup();
@@ -883,16 +906,42 @@ async function pdfBook(f, onProgress, rich){
   const cnt = new Map();
   pages.forEach(ls => { const seen = new Set(); for(const k of edge(ls)){ const kk = key(ls[k]); if(!seen.has(kk)){ seen.add(kk); cnt.set(kk, (cnt.get(kk) || 0) + 1); } } });
   const rep = Math.max(2, Math.ceil(pages.length * 0.3));
-  pages = pages.map(ls => { const e = edge(ls); return ls.filter((l, k) => !(e.has(k) && (PAGE_NO.test(l.text) || (pages.length >= 2 && cnt.get(key(l)) >= rep)))); });
+  // rich: 장마다 바뀌는 머리글은 되풀이 횟수로 못 가린다. 여러 쪽의 같은 높이에, 본문과 떨어져(위쪽은 작은 글자여도) 홀로 놓인 맨 위·맨 아래 줄을 머리글로 본다.
+  // 본문보다 훨씬 큰 줄(책 제목·장 번호)은 되풀이되는 글이나 숫자여도 빼지 않는다
+  const hdr = new Set(); let body0 = 0;
+  if(rich){
+    const fl = [].concat(...pages), gs = []; body0 = median(fl.filter(l => l.text.length > 8).map(l => l.size)) || 10;
+    for(const ls of pages) for(let k = 1; k < ls.length; k++){ const d = ls[k - 1].y - ls[k].y; if(d > body0 * 0.8 && d < body0 * 4) gs.push(d); }
+    const g0 = median(gs) || body0 * 1.6;
+    for(const low of [false, true]){
+      const hit = [];
+      for(const ls of pages){
+        if(ls.length < 2) continue;
+        const y = Math[low ? 'min' : 'max'](...ls.map(l => l.y)), on = ls.filter(l => Math.abs(l.y - y) < 1.5), rest = ls.filter(l => Math.abs(l.y - y) >= 1.5); if(!rest.length) continue;
+        const d = low ? Math.min(...rest.map(l => l.y)) - y : y - Math.max(...rest.map(l => l.y));
+        if(on.every(l => l.size <= body0 * 1.15 && l.text.length <= 60) && (d > g0 * 1.3 || !low && on.every(l => l.size < body0 * 0.92))) hit.push({y, on});
+      }
+      for(const h of hit) if(hit.filter(k => Math.abs(k.y - h.y) < 1.5).length >= Math.max(3, pages.length * 0.2)) h.on.forEach(l => hdr.add(l));
+    }
+  }
+  pages = pages.map((ls, pi) => { const e = edge(ls); return ls.filter((l, k) => { const cut = hdr.has(l) || e.has(k) && !(rich && l.size > body0 * 1.3) && (PAGE_NO.test(l.text) || (pages.length >= 2 && cnt.get(key(l)) >= rep)); if(cut && lay) lay.pages[pi].cut.push(l); return !cut; }); });
   const all = [].concat(...pages);
   if(!all.length) throw new Error('pdf_scan');
   const body = median(all.filter(l => l.text.length > 8).map(l => Math.round(l.size * 10) / 10)) || median(all.map(l => l.size)) || 10;
+  if(lay) lay.body = body;
   // 한글 줄 끝이 어절에서 끊겼나: 줄 끝 글자가 낱말 끝에 흔한 글자인 비율
   let hk = 0, hEnd = 0;
   for(const l of all){ const c = l.text.slice(-1); if(HANGUL.test(c) && !l.sp){ hk++; if(WORD_END.has(c)) hEnd++; } }
   const tight = hk >= 20 && hEnd / hk < 0.5;
+  // rich: 글자에서 끊긴 문서의 줄 끝은, 이 책 안(줄 가운데)에서 붙은 꼴과 따로 쓰인 꼴 가운데 어느 쪽이 나오는지 보고 정한다
+  const lex = new Map(), bare = t => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  if(rich && tight) for(const l of all) for(const t of l.text.split(' ').slice(1, -1).map(bare)) if(t) lex.set(t, (lex.get(t) || 0) + 1);
   const join = (s, l) => {
     if(!s) return l.text;
+    if(rich && tight && !l.prevSp && HANGUL.test(s.slice(-1)) && HANGUL.test(l.text[0])){
+      const a = bare(s.slice(s.lastIndexOf(' ') + 1)), b = bare(l.text.split(' ')[0]), one = lex.get(a + b) || 0, two = Math.min(lex.get(a) || 0, lex.get(b) || 0);
+      if(one || two) return s + (one >= two ? '' : ' ') + l.text;
+    }
     if(/[A-Za-z]-$/.test(s) && /^[a-z]/.test(l.text)) return s.slice(0, -1) + l.text;
     if(tight && HANGUL.test(s.slice(-1)) && /^[\uAC00-\uD7A3]/.test(l.text) && !l.prevSp && (!SURE_END.has(s.slice(-1)) || rich && /^[는은을를](?![\uAC00-\uD7A3])/.test(l.text))) return s + l.text;   // 줄 첫머리의 외톨이 조사는 앞말에 붙인다
     return s + ' ' + l.text;
@@ -907,38 +956,64 @@ async function pdfBook(f, onProgress, rich){
   };
   const paras = []; let cur = null, prev = null, late = [];
   const flushPics = () => { for(const im of late) paras.push({runs: [], chap: false, sep: false, img: im}); late = []; };
-  const close = () => { if(cur && cur.text) paras.push(Object.assign({runs: runsOf(cur), chap: false, sep: false}, cur.al ? {al: cur.al} : {})); cur = null; flushPics(); };
+  const close = () => { if(cur && cur.text) paras.push(Object.assign({runs: runsOf(cur), chap: false, sep: false}, cur.al ? {al: cur.al} : {}, lay ? {ln: cur.ln} : {})); cur = null; flushPics(); };
   const whole = () => !cur || /[.?!。…⋯”"’'」』)\]]\s*$/.test(cur.text);   // 문장이 끝난 자리인가
-  pages.forEach((ls, pi) => {
+  // 쪽마다: 본문의 왼쪽·오른쪽 끝과 줄 간격
+  const pm = pages.map((ls, pi) => {
     const bl = ls.filter(l => Math.abs(l.size - body) < body * 0.15);
     const xs = new Map(); for(const l of bl){ const k = Math.round(l.x); xs.set(k, (xs.get(k) || 0) + 1); }
     const left = xs.size ? +[...xs.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0] : (ls[0] ? ls[0].x : 0);
     const ends = bl.map(l => l.end).sort((a, b) => a - b), right = ends.length ? ends[Math.floor(ends.length * 0.9)] : 0;
     const gaps = []; for(let k = 1; k < bl.length; k++){ const d = bl[k - 1].y - bl[k].y; if(d > 0 && d < body * 4) gaps.push(d); }
-    const gap = median(gaps) || body * 1.6, wait = picsAt[pi].slice().sort((a, b) => b.y - a.y);
+    return {left, right, gap: median(gaps) || body * 1.6};
+  });
+  // rich: 쪽 전체가 들여 넣은 글(긴 편지 등)이면 그 쪽의 왼쪽 끝이 어긋나므로, 홀수·짝수 쪽의 가운데값에서 크게 벗어난 쪽은 가운데값을 쓴다
+  if(rich) for(const odd of [0, 1]){ const g = pm.filter((m, i) => i % 2 === odd && pages[i].length >= 5), ml = median(g.map(m => m.left)), mr = median(g.map(m => m.right)); if(g.length >= 3) pm.forEach((m, i) => { if(i % 2 === odd && m.left > ml + body * 0.9) m.left = ml; if(i % 2 === odd && (m.right < mr - body * 1.2 || !m.right)) m.right = mr; }); }
+  pages.forEach((ls, pi) => {
+    const {left, right, gap} = pm[pi];
+    // rich: 양쪽(또는 왼쪽)을 들여 넣은 덩어리는 그 안의 왼쪽·오른쪽 끝을 기준으로 줄을 잇는다
+    if(rich) for(let a = 0; a < ls.length;){
+      const inn = l => l.x > left + body * 0.9 && l.size <= body * 1.15; if(!inn(ls[a])){ a++; continue; }
+      let z = a; while(z + 1 < ls.length && inn(ls[z + 1]) && ls[z].y - ls[z + 1].y < gap * 1.6) z++;
+      const g = ls.slice(a, z + 1), gl = Math.min(...g.map(l => l.x)), gr = Math.max(...g.map(l => l.end)), wide = l => l.end - l.x > (gr - gl) * 0.6, at = g.filter(l => Math.abs(l.x - gl) < body * 0.3).length;
+      const ok = g.length >= 3 ? at >= 2 && g.filter(l => Math.abs(l.end - gr) < body * 0.8 && wide(l)).length >= 2 : g.length === 2 && at === 2 && gr - gl > (right - left) * 0.55 && g[0].end > g[1].end + body * 1.5;
+      if(ok && (gr < right - body * 1.2 || gl > left + body * 2.4)) for(const l of g){ l.L = gl; l.R = gr; }
+      a = z + 1;
+    }
+  });
+  // 덩어리가 쪽을 넘어가면 다음 쪽 첫머리·앞 쪽 끄트머리의 몇 줄도 같은 덩어리로
+  if(rich) for(const fwd of [true, false]) for(let k = 1; k < pages.length; k++){
+    const pi = fwd ? k : pages.length - 1 - k, from = pages[fwd ? pi - 1 : pi + 1], e = from[fwd ? from.length - 1 : 0]; if(!e || e.L == null) continue;
+    const q = pm[fwd ? pi - 1 : pi + 1], dl = e.L - q.left, dr = q.right - e.R, m = pm[pi], ls = fwd ? pages[pi] : pages[pi].slice().reverse();
+    for(const l of ls){ if(l.L != null || l.x < m.left + dl - body * 0.3 || l.end > m.right - dr + body * 0.8 || l.size > body * 1.15) break; l.L = m.left + dl; l.R = m.right - dr; }
+  }
+  pages.forEach((ls, pi) => {
+    const {left, right, gap} = pm[pi], wait = picsAt[pi].slice().sort((a, b) => b.y - a.y);
     const picsTo = y => { let hit = false; while(wait.length && wait[0].y > y){ late.push(wait.shift().pic); hit = true; } if(hit && whole()) close(); return hit; };   // 문장 중간에 낀 그림은 그 문단 뒤로
     for(const l of ls){
-      const pic = picsTo(l.y);
-      const mid = (l.x + l.end) / 2, al = rich && right > left && l.x > left + body * 3 && (l.end < right - body * 3 && Math.abs(mid - (left + right) / 2) < body * 0.8 ? 'c' : Math.abs(l.end - right) < body * 0.6 && l.x > left + (right - left) * 0.4 ? 'r' : '');
-      if(isSep(l.text)){ close(); paras.push({runs: [{t: '* * *', b: false, i: false}], chap: false, sep: true}); prev = null; continue; }
+      const pic = picsTo(l.y), cl = l.L == null ? left : l.L, cr = l.R == null ? right : l.R;
+      const mid = (l.x + l.end) / 2, al = rich && cr > cl && l.x > cl + body * 3 && (l.end < cr - body * 3 && Math.abs(mid - (cl + cr) / 2) < body * 0.8 ? 'c' : Math.abs(l.end - cr) < body * 0.6 && l.x > cl + (cr - cl) * 0.4 ? 'r' : '');
+      if(isSep(l.text)){ close(); paras.push({runs: [{t: '* * *', b: false, i: false}], chap: false, sep: true, ...(lay ? {ln: [{l, pi}]} : {})}); prev = null; continue; }
       if(l.size > body * 1.15 && l.text.length <= 80){   // 본문보다 15% 넘게 큰 짧은 줄: 장 제목(두 줄이면 하나로)
         const last = paras[paras.length - 1];
-        if(!cur && last && last.chap && prev && prev.big && prev.pi === pi && prev.y - l.y < l.size * 2.2) last.runs[0].t += ' ' + l.text;
-        else { close(); paras.push({runs: [{t: l.text, b: false, i: false}], chap: true, sep: false}); }
+        if(!cur && last && last.chap && prev && prev.big && prev.pi === pi && prev.y - l.y < l.size * 2.2 && !(rich && (Math.abs(prev.size - l.size) > l.size * 0.1 || CH_NO.test(paraText(last).trim())))) { last.runs[0].t += ' ' + l.text; if(lay) last.ln.push({l, pi}); }
+        else { close(); paras.push({runs: [{t: l.text, b: false, i: false}], chap: true, sep: false, ...(lay ? {ln: [{l, pi}]} : {})}); }
         prev = Object.assign({}, l, {pi, big: true, right}); continue;
       }
       let start = !cur;
       if(cur && prev){
         if(prev.pi === pi && prev.y - l.y > gap * 1.5 && !pic) start = true;                                   // 줄 간격이 벌어짐
-        if(l.x > left + body * 0.6 && l.x < left + body * 8) start = true;                              // 들여 쓴 줄
+        if(l.x > cl + body * 0.6 && l.x < cl + body * 8) start = true;                              // 들여 쓴 줄
         if(prev.right && prev.end < prev.right - body * 2.5) start = true;                              // 앞줄이 짧게 끝남
         if(prev.big) start = true;
+        if(prev.pi === pi && prev.L !== l.L) start = true;                                              // 들여 넣은 덩어리의 앞뒤
         if(al || cur.al) start = true;                                                                  // 가운데·오른쪽 줄은 한 줄이 한 문단
       }
-      if(start){ close(); cur = {text: '', al: al || ''}; if(rich) cur.fl = []; }
+      if(start){ close(); cur = {text: '', al: al || ''}; if(rich) cur.fl = []; if(lay) cur.ln = []; }
+      if(lay) cur.ln.push({l, pi});
       const was = cur.text; cur.text = join(was, Object.assign({}, l, {prevSp: prev && prev.sp}));
       if(rich){ const n = cur.text.length - l.text.length; cur.fl = cur.fl.slice(0, n); while(cur.fl.length < n) cur.fl.push(l.fl[0] || 0); cur.fl.push(...l.fl); }
-      prev = Object.assign({}, l, {pi, big: false, right});
+      prev = Object.assign({}, l, {pi, big: false, right: cr});
     }
     picsTo(-Infinity);
   });
@@ -956,10 +1031,12 @@ async function epubsToMs(fs, from, quiet){
   for(const f of fs){
     try{
       const isPdf = (await sniff(f)) === 'pdf';
-      const bk = isPdf ? await pdfBook(f, (i, n) => { if(n > 20 && i % 10 === 0) toast('PDF에서 글을 뽑는 중… ' + i + ' / ' + n + '쪽', 60000); }, {}) : await epubBook(f);
+      const lay = {rich: true}, bk = isPdf ? await pdfBook(f, (i, n) => { if(n > 20 && i % 10 === 0) toast('PDF에서 글을 뽑는 중… ' + i + ' / ' + n + '쪽', 60000); }, {}, lay) : await epubBook(f);
       const paras = bk.paras.map(p => ({runs: p.runs, chap: !!p.chap}));
       const chars = paras.reduce((s, p) => s + paraText(p).replace(/\s/g, '').length, 0);
-      await W.newMs(bk.title, W.parasToHtml(paras));
+      const O = window.__orig; let org = null;   // 전자책으로 발행할 때 쓸 원본 모양
+      try{ org = isPdf ? await O.keep(await O.packLook(O.dress(Object.assign(O.lookOf(bk.paras, lay), {cover: lay.cover}), p => p)), 'look', f.name) : await O.keep(f, 'epub', f.name); }catch(e){ console.warn('원본 모양을 간직하지 못함', e); }
+      await W.newMs(bk.title, W.parasToHtml(paras), '', org);
       made.push({title: bk.title, chaps: paras.filter(p => p.chap).length, chars, pdf: isPdf});
     }catch(e){ bad.push(f.name + ': ' + errText(e)); }
   }
@@ -968,7 +1045,7 @@ async function epubsToMs(fs, from, quiet){
   if(!made.length){ toast(bad[0] || '읽을 수 있는 파일이 없습니다', 9000); return 0; }
   const m = made[0], drive = from === 'drive' && W.Drive.enabled();
   const msg = made.length === 1
-    ? '「' + m.title + '」을(를) 원고로 열었습니다 · ' + (m.chaps ? '장 제목 ' + m.chaps + '개 · ' : '') + m.chars.toLocaleString() + '자. 이제 고칠 수 있고, 저장 메뉴에서 한글·워드 파일로도 저장됩니다.' + (m.pdf ? ' PDF에서 뽑은 글이라 문단 나눔이 원본과 조금 다를 수 있고, 그림은 빠집니다.' : '')
+    ? '「' + m.title + '」을(를) 원고로 열었습니다 · ' + (m.chaps ? '장 제목 ' + m.chaps + '개 · ' : '') + m.chars.toLocaleString() + '자. 고친 뒤 저장 메뉴의 「전자책으로 발행」을 누르면 원본 모양 그대로 나옵니다. 한글·워드 파일로도 저장됩니다.' + (m.pdf ? ' PDF에서 뽑은 글이라 문단 나눔이 원본과 조금 다를 수 있습니다.' : '') + ' 그림은 여기에 보이지 않지만 전자책에는 제자리에 들어갑니다.'
     : made.length + '개를 원고로 열었습니다. 원고 목록에 있습니다.';
   if(made.length === 1) W.notice(msg + (bad.length ? ' (읽지 못한 파일 ' + bad.length + '개)' : ''), drive ? '드라이브에 한글 파일로 저장' : '한글 파일로 저장', () => { $('#notice').hidden = true; $(drive ? '#dvHwpx' : '#exHwpx').click(); });
   else W.notice(msg + (bad.length ? ' 읽지 못한 파일 ' + bad.length + '개는 뺐습니다 — ' + bad[0] : ''));
@@ -1217,12 +1294,16 @@ async function bookId(title, author){
     return 'urn:uuid:' + x.slice(0, 8) + '-' + x.slice(8, 12) + '-' + x.slice(12, 16) + '-' + x.slice(16, 20) + '-' + x.slice(20);
   }catch(e){ return 'urn:uuid:' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(16)); }
 }
-/* paras: 문단 모델(빈 문단은 뺀다). 장 제목(chap)이 있으면 장마다 파일을 나눈다 */
+/* paras: 문단 모델(빈 문단은 뺀다). 장 제목(chap)이 있으면 장마다 파일을 나눈다. 잇달아 나온 제목(제1장 + 소제목)은 한 장의 제목으로 묶는다 */
 function chapParts(paras){
-  const parts = [{t: null, ps: []}];
-  for(const p of paras.filter(p => p.img || paraText(p).trim())){ if(!p.img && isChap(p)) parts.push({t: paraText(p).trim(), ps: []}); else parts[parts.length - 1].ps.push(p); }
+  const parts = [{t: null, hs: null, ps: []}];
+  for(const p of paras.filter(p => p.img || paraText(p).trim())){
+    const last = parts[parts.length - 1]; if(p.img || !isChap(p)){ last.ps.push(p); continue; }
+    const t = paraText(p).trim(); if(last.hs && !last.ps.length){ last.hs.push(t); last.t += ' ' + t; } else parts.push({t, hs: [t], ps: []});
+  }
   return parts;
 }
+const chapHead = (pt, h) => '<' + h + ' id="c" class="chap" style="text-indent:0;">' + esc(pt.hs[0]) + '</' + h + '>\n' + pt.hs.slice(1).map(t => '<p style="text-indent:0;font-size:1.1em;font-weight:bold;">' + esc(t) + '</p>\n').join('') + BLANK + '\n';
 const xdoc = (t, inner) => head(t) + '<body epub:type="bodymatter">\n<section epub:type="chapter" aria-labelledby="' + inner.id + '">\n' + inner.html + '\n</section>\n</body>\n</html>\n';
 const titleBlock = (T, A) => '<div class="titleblock" style="text-align:center;">\n<h1 id="t" style="text-align:center;text-indent:0;">' + T + '</h1>\n'
   + (A ? '<div class="author" style="text-align:center;text-indent:0;margin:0;"><span class="author-name" style="display:table;margin:0 auto;padding-left:0.15em;">' + A + '</span></div>\n' : '') + '</div>\n';
@@ -1238,7 +1319,7 @@ async function buildEpub(title, author, paras, cover){
   const imgs = namePics(paras.filter(p => p.img).map(p => p.img), 'f');
   const parts = chapParts(paras), T = esc(title), A = esc(author);
   const files = [{name: 'text.xhtml', title, xhtml: xdoc(title, {id: 't', html: titleBlock(T, author ? A : '') + parts[0].ps.map(paraHtml).join('\n')})}];
-  parts.slice(1).forEach((pt, i) => files.push({name: 'ch' + (i + 1) + '.xhtml', title: pt.t, xhtml: xdoc(pt.t, {id: 'c', html: '<h2 id="c" class="chap" style="text-indent:0;">' + esc(pt.t) + '</h2>\n' + BLANK + '\n' + pt.ps.map(paraHtml).join('\n')})}));
+  parts.slice(1).forEach((pt, i) => files.push({name: 'ch' + (i + 1) + '.xhtml', title: pt.t, xhtml: xdoc(pt.t, {id: 'c', html: chapHead(pt, 'h2') + pt.ps.map(paraHtml).join('\n')})}));
   return packEpub(title, author, cover, files, files.map(f => ({title: f.title, href: f.name})), {body: 'text.xhtml', imgs});
 }
 /* 여러 편을 한 권으로(소설집·자료집). works: [{title, paras}]
@@ -1258,7 +1339,7 @@ async function buildBook(title, author, works, cover){
     files.push({name: wn, title: w.title, xhtml: xdoc(w.title, {id: 'w', html: '<div class="worktitle" style="text-align:center;text-indent:0;">\n' + BLANK + '\n<h2 id="w" class="work" style="text-align:center;text-indent:0;">' + esc(w.title) + '</h2>\n' + BLANK + '\n' + BLANK + '\n</div>\n' + parts[0].ps.map(paraHtml).join('\n')})});
     parts.slice(1).forEach((pt, i) => {
       const cn = 'w' + (k + 1) + 'c' + (i + 1) + '.xhtml';
-      files.push({name: cn, title: pt.t, xhtml: xdoc(pt.t, {id: 'c', html: '<h3 id="c" class="chap" style="text-indent:0;">' + esc(pt.t) + '</h3>\n' + BLANK + '\n' + pt.ps.map(paraHtml).join('\n')})});
+      files.push({name: cn, title: pt.t, xhtml: xdoc(pt.t, {id: 'c', html: chapHead(pt, 'h3') + pt.ps.map(paraHtml).join('\n')})});
       kids.push({title: pt.t, href: cn});
     });
     toc.push({title: w.title, href: wn, kids});
@@ -1303,7 +1384,16 @@ async function packEpub(title, author, cover, files, toc, marks){
 const safeName = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || '원고';
 const lsGet = k => { try{ return JSON.parse(localStorage.getItem('wongo-' + k)); }catch(e){ return null; } };
 const lsSet = (k, v) => { try{ localStorage.setItem('wongo-' + k, JSON.stringify(v)); }catch(e){} };
-let job = null;   // {docs:[{key, stem, title?, paras, first, name}], book, seed, img, busy, dest, many}
+let job = null;   // {docs:[{key, stem, title?, paras, first, name, mk?, mode?, need?, part?}], book, seed, img, busy, dest, many}
+/* 원본 모양으로 낼 수 있는 한 편인가: mk는 origin.js의 maker. PDF 파일은 「글로」, 원고·번역본은 「원본 모양」일 때 */
+const useMk = d => !!(d && d.mk && job && job.docs.length === 1 && d.mode === (d.file ? 'text' : 'orig'));
+/* 원고에 원본의 틀이 딸려 있으면 붙인다. 이 기기에도 드라이브에도 없으면 miss */
+async function attach(d){
+  const r = d && d.ms && await W.DB.get(d.ms), org = r && r.lt && r.lt.org; if(!org) return d;
+  try{ d.mk = await window.__orig.msMaker(org, () => d.paras); }catch(e){ console.warn(e); }
+  if(d.mk) d.mode = 'orig'; else d.miss = true;
+  return d;
+}
 const firstLine = paras => { const p = paras.find(x => paraText(x).trim()); return p ? paraText(p).trim() : ''; };
 const dropFirst = paras => { const i = paras.findIndex(x => paraText(x).trim()); return i < 0 ? paras : paras.slice(0, i).concat(paras.slice(i + 1)); };
 const same = (a, b) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
@@ -1315,9 +1405,11 @@ const workName = d => { const p = d.paras.find(x => paraText(x).trim()); return 
 const workParas = d => $('#epFirst').checked && d.first && same(d.first, d.name.trim() || d.stem) ? dropFirst(d.paras) : d.paras;
 const charsOf = paras => paras.reduce((s, p) => s + paraText(p).replace(/\s/g, '').length, 0);
 let pvT = null;
-/* 「쪽 그대로」 한 편이면 책의 첫 쪽을 표지로(「자동 표지로」를 누르면 색 표지) */
+/* 「쪽 그대로」 한 편이면 책의 첫 쪽을, 원본 모양이면 원본 표지를 표지로(「자동 표지로」를 누르면 색 표지) */
 async function pageCover(){
-  const d = job && job.docs.length === 1 && job.docs[0]; if(!d || d.mode !== 'page' || job.noPage) return null;
+  const d = job && job.docs.length === 1 && job.docs[0]; if(!d || job.noPage) return null;
+  if(useMk(d)){ if(d.own === undefined) d.own = await d.mk.cover(); return d.own; }
+  if(d.mode !== 'page') return null;
   if(!d.cover) try{ const [im] = await pdfPages(d.file, null, 1), u = URL.createObjectURL(new Blob([im.data], {type: 'image/jpeg'})), e = new Image(); await new Promise((ok, no) => { e.onload = ok; e.onerror = no; e.src = u; }); URL.revokeObjectURL(u); d.cover = e; }catch(e){ return null; }
   return d.cover;
 }
@@ -1353,10 +1445,10 @@ function drawWorks(ol, docs, busy, onName, onMove, onMode){
       li.querySelector('[data-a="up"]').disabled = i === 0;
       li.querySelector('[data-a="down"]').disabled = i === docs.length - 1;
     } else li.querySelector('.ep-one').textContent = x.stem;
-    li.querySelector('small').textContent = (many && x.stem !== x.name ? x.stem + ' · ' : '') + (x.mode === 'page' ? x.pageN + '쪽 · 쪽마다 그림 한 장' : charsOf(x.paras).toLocaleString() + '자' + (x.from ? ' · ' + x.from : ''));
-    if(onMode && x.file){   // PDF: 글을 뽑아 흐르게 할지, 쪽 모양 그대로 넣을지
-      const g = document.createElement('span'); g.className = 'seg ep-mode'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'PDF를 넣는 방법');
-      for(const [m, t] of [['text', '글로'], ['page', '쪽 그대로']]){
+    li.querySelector('small').textContent = (many && x.stem !== x.name ? x.stem + ' · ' : '') + (!many && x.mk && x.mode === 'orig' ? '원본의 그림·차례·모양 그대로 · ' : '') + (x.mode === 'page' ? x.pageN + '쪽 · 쪽마다 그림 한 장' : charsOf(x.paras).toLocaleString() + '자' + (x.from ? ' · ' + x.from : ''));
+    if(onMode && (x.file || x.mk && !many)){   // PDF: 글을 뽑아 흐르게 할지, 쪽 모양 그대로 넣을지. 원본이 딸린 원고·번역본: 원본 모양으로 할지, 글만 옮길지
+      const g = document.createElement('span'); g.className = 'seg ep-mode'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', x.file ? 'PDF를 넣는 방법' : '전자책 모양');
+      for(const [m, t] of x.file ? [['text', '글로'], ['page', '쪽 그대로']] : [['orig', '원본 모양'], ['text', '글만']]){
         const s = document.createElement('button'), on = x.mode === m; s.type = 'button'; s.className = 'seg-b' + (on ? ' on' : ''); s.dataset.mode = m; s.textContent = t; s.setAttribute('aria-pressed', String(on));
         s.onclick = () => { if(!busy() && x.mode !== m) onMode(x, m); }; g.appendChild(s);
       }
@@ -1394,9 +1486,10 @@ async function msDoc(id){
 const PDF_FROM = 'PDF에서 뽑은 글이라 문단 나눔이 다를 수 있음';
 const pdfSay = w => (i, n) => { if(n > 8 && i % 5 === 0) toast(w + ' ' + i + ' / ' + n + '쪽', 60000); };
 /* PDF의 「글로 ↔ 쪽 그대로」. 글로 바꿀 때 아직 글을 뽑지 않았으면 그때 뽑는다 */
+const lookMk = (bk, lay) => { try{ const O = window.__orig; return O.lookMaker(Object.assign(O.lookOf(bk.paras.filter(p => p.ln), lay), {cover: lay.cover})); }catch(e){ console.warn('PDF의 모양을 재지 못함', e); return null; } };
 async function setMode(d, m){
   if(m === 'text' && !d.paras.length){
-    try{ const bk = await pdfBook(d.file, pdfSay('PDF에서 글을 뽑는 중…'), {pics: true}); d.paras = bk.paras; d.first = firstLine(bk.paras); d.from = PDF_FROM; $('#toast').hidden = true; }
+    try{ const lay = {rich: true}, bk = await pdfBook(d.file, pdfSay('PDF에서 글을 뽑는 중…'), {pics: true}, lay); d.paras = bk.paras; d.mk = lookMk(bk, lay); d.first = firstLine(bk.paras); d.from = PDF_FROM; $('#toast').hidden = true; }
     catch(e){ toast(errText(e), 7000); return false; }
   }
   d.mode = m; return true;
@@ -1407,21 +1500,21 @@ async function readDocs(fs, pages){   // pages: 「쪽 그대로」도 되는 �
   for(const f of fs){
     try{
       const book = await isBookFile(f), stem = stemOf(f.name).replace(/\.docx$/i, '');
-      let paras, title, from;
+      let paras, title, from, mk;
       if(book){
         if((await sniff(f)) === 'pdf'){
-          let bk;
-          try{ bk = await pdfBook(f, pdfSay('PDF에서 글을 뽑는 중…'), {pics: !!pages, pages: !!pages}); }
+          let bk; const lay = pages ? {rich: true} : null;
+          try{ bk = await pdfBook(f, pdfSay('PDF에서 글을 뽑는 중…'), {pics: !!pages, pages: !!pages}, lay); }
           catch(e){
             if(!pages || !/^pdf_(pages|scan)$/.test(e.message)) throw e;   // 그림책·스캔한 책은 쪽 그대로
             const pdf = await openPdf(f); docs.push({key: 'conv:' + stem, stem, title: stem, paras: [], first: '', file: f, mode: 'page', pageN: pdf.numPages}); pdfFree(pdf); continue;
           }
-          if(pages){ docs.push({key: 'conv:' + stem, stem, title: bk.title, paras: bk.paras, first: firstLine(bk.paras), from: PDF_FROM, file: f, mode: 'text', pageN: bk.pageN}); continue; }
+          if(pages){ docs.push({key: 'conv:' + stem, stem, title: bk.title, paras: bk.paras, first: firstLine(bk.paras), from: PDF_FROM, file: f, mode: 'text', pageN: bk.pageN, mk: lookMk(bk, lay)}); continue; }
           paras = bk.paras; title = bk.title; from = PDF_FROM;
-        } else { const bk = await epubBook(f); paras = bk.paras.map(p => ({runs: p.runs, chap: !!p.chap})); title = bk.title; from = 'EPUB에서 글만 옮김(그림은 빠짐)'; }
+        } else { const bk = await epubBook(f); paras = bk.paras.map(p => ({runs: p.runs, chap: !!p.chap})); title = bk.title; from = 'EPUB'; if(pages) mk = window.__orig.epubMaker(f); }
       } else paras = await readTextDoc(f);
       if(!paras.some(p => paraText(p).trim())) throw new Error('empty');
-      docs.push({key: 'conv:' + stem, stem, title, paras, from, first: firstLine(paras)});
+      docs.push(Object.assign({key: 'conv:' + stem, stem, title, paras, from, first: firstLine(paras)}, mk ? {mk, mode: 'orig'} : {}));
     }catch(e){ bad.push(f.name + ': ' + errText(e)); }
   }
   $('#toast').hidden = true;
@@ -1440,7 +1533,12 @@ function renderJob(){
   $('#epTitleL').textContent = many ? '책 제목' : '제목';
   $('#epTitle').placeholder = many ? '소설집·자료집 제목' : '';
   $('#epTitle').setAttribute('aria-label', many ? '책 제목' : '제목');
-  $('#epFirstBox').hidden = !many && !(d && d.first && d.mode !== 'page');
+  const mk = useMk(d);
+  $('#epFirstBox').hidden = !many && !(d && d.first && d.mode !== 'page' && !mk);
+  $('#epPart').hidden = many || !(d && d.part); if(d && d.part){ $('#epPartT').textContent = d.part.text; $('#epPartIn').checked = !!d.doneOnly; }
+  $('#epNeed').hidden = many || !(d && d.need && !d.mk); $('#epOrgDrv').hidden = !W.Drive.enabled();
+  $('#epNote').textContent = mk ? (d.mk.k === 'epub' ? '원본 전자책을 틀로 두고 글자만 바꿔 넣습니다. 표지·그림·글꼴·각주 연결은 원본 그대로이고, 차례와 책 제목은 새 글에 맞춥니다.' : '원본 PDF에서 제목 크기와 자리, 정렬, 들여쓰기, 띄운 간격, 새 쪽, 그림을 옮깁니다. 글이 흐르는 전자책이라 쪽이 나뉘는 자리는 읽는 기기의 글자 크기를 따릅니다.') + (d.file ? ' 그래픽노블이나 스캔한 책은 「쪽 그대로」를 고르세요.' : '')
+    : '본문은 한 글자도 고치지 않고 그대로 옮깁니다. PDF는 「글로」(소설: 글자 크기를 바꿀 수 있음)와 「쪽 그대로」(그래픽노블·스캔한 책) 가운데 고릅니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.';
   $('#epFirst').parentNode.lastChild.textContent = many ? ' 작품 첫 줄이 작품 제목과 같으면 본문에서 뺍니다' : ' 원고 첫 줄은 제목이라 본문에서 뺍니다';
   $('#epCoverNote').textContent = many ? '무작위 색 바탕에 책 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.' : '무작위 색 바탕에 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.';
   drawWorks($('#epWorks'), job.docs, () => !job || job.busy, () => { $('#epMsg').textContent = ''; }, () => { if(!job.docs.length) $('#epTitle').value = ''; renderJob(); preview(); }, async (d, m) => { const j = job; j.busy = true; const ok = await setMode(d, m); j.busy = false; if(ok && job === j){ renderJob(); preview(); } });
@@ -1454,9 +1552,10 @@ function openEpub(docs){   // 지금 원고 한 편으로 시작하거나, 빈 �
   $('#epTitle').value = ''; $('#epFirst').checked = false;
   if(docs.length) setOne(docs[0]);
   $('#epAuto').hidden = true; $('#epAgain').hidden = false;
-  $('#epMsg').textContent = '';
+  $('#epMsg').textContent = docs[0] && docs[0].miss ? '이 원고의 원본 파일을 찾지 못해 글만 옮깁니다. 원본을 불러온 기기에서 발행하거나, 드라이브를 연결한 뒤 다시 열어 주세요.' : '';
+  $('#epubDlg').classList.toggle('over', !$('#trReader').hidden);   // 번역 화면에서 열면 그 위로
   $('#epDestBox').hidden = !W.Drive.enabled();
-  renderJob(); fillMsSelect($('#epAddMs'), addDocs);
+  renderJob(); fillMsSelect($('#epAddMs'), async ds => { const j = job; for(const d of ds) await attach(d); if(job === j) addDocs(ds); });
   W.closePops(); if(narrow()) $('#app').classList.remove('drawer');
   $('#epubDlg').hidden = false;
   renderMark(); preview(); markSync(true);
@@ -1471,6 +1570,17 @@ function addDocs(docs){
   $('#epMsg').textContent = '';
   renderJob(); preview();
 }
+/* 번역본: 원본 파일이 보관돼 있지 않으면 여기서 골라 준다 */
+async function giveOrig(f){
+  const j = job, d = j && j.docs[0]; if(!f || !d || !d.need || j.busy) return;
+  $('#epMsg').textContent = '원본을 확인하는 중…';
+  try{ d.mk = await d.need(f); d.mode = 'orig'; d.own = undefined; if(job === j){ $('#epMsg').textContent = ''; renderJob(); preview(); } }
+  catch(e){ if(job === j) $('#epMsg').textContent = e && e.message === 'other_book' ? '이 번역의 원본이 아닙니다. 번역 모드로 열었던 바로 그 파일을 골라 주세요.' : errText(e); }
+}
+$('#epOrgIn').onchange = () => { const f = $('#epOrgIn').files[0]; $('#epOrgIn').value = ''; giveOrig(f); };
+$('#epOrgDev').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#epOrgIn').click(); } });
+$('#epOrgDrv').onclick = () => W.Drive.pickWork(fs => giveOrig(fs[0]));
+$('#epPartIn').onchange = () => { const d = job && job.docs[0]; if(!d || !d.part) return; d.doneOnly = $('#epPartIn').checked; d.paras = d.part.paras(d.doneOnly); renderJob(); };
 async function addFiles(fs){ const j = job, docs = await readDocs(fs, true); if(job === j) addDocs(docs); }
 function closeEpub(){ $('#epubDlg').hidden = true; job = null; }
 $('#epClose').onclick = closeEpub;
@@ -1534,11 +1644,12 @@ $('#epGo').onclick = async () => {
       if(own) drawImageCover(cv, own, !j.img); else { await coverFonts(title); drawCover(cv, title, mark, j.seed); }
       blob = await buildBook(title, '', works, await toJpeg(cv));
     } else {
-      const d = j.docs[0], paras = docParas(d); title = docTitle(d); key = d.key;
+      const d = j.docs[0], mk = useMk(d), paras = mk ? d.paras : docParas(d); title = docTitle(d); key = d.key;
       if(d.mode !== 'page' && !paras.some(p => paraText(p).trim())) throw new Error('empty');
       const cv = document.createElement('canvas');
       if(own) drawImageCover(cv, own, !j.img); else { await coverFonts(title); drawCover(cv, title, mark, j.seed); }
-      blob = d.mode === 'page' ? await buildPages(title, '', await pdfPages(d.file, onPage), await toJpeg(cv)) : await buildEpub(title, '', paras, await toJpeg(cv));
+      const say = t => { if(job === j) $('#epMsg').textContent = t; };
+      blob = mk ? await d.mk.epub({title, cover: own && !j.img ? null : cv, canvas: cv, say, doneOnly: !!d.doneOnly}) : d.mode === 'page' ? await buildPages(title, '', await pdfPages(d.file, onPage), await toJpeg(cv)) : await buildEpub(title, '', paras, await toJpeg(cv));
     }
     const name = safeName(title) + '.epub';
     let ok, msg;
@@ -1552,11 +1663,12 @@ $('#epGo').onclick = async () => {
     if(job === j) closeEpub();
     if(ok === false || msg) toast(ok === false ? '저장을 취소했습니다' : msg, 6000);
   }catch(e){
-    if(job === j){ j.busy = false; $('#epGo').disabled = false; $('#epMsg').textContent = e && e.message === 'empty' ? '본문에 글이 없습니다.' : e && e.code ? W.Drive.errorText(e) : 'EPUB을 만들지 못했습니다. 다시 눌러 주세요.'; }
+    console.warn('발행하지 못함', e);
+    if(job === j){ j.busy = false; $('#epGo').disabled = false; $('#epMsg').textContent = e && e.message === 'empty' ? '본문에 글이 없습니다.' : e && ERR[e.message] ? ERR[e.message] : e && e.code ? W.Drive.errorText(e) : 'EPUB을 만들지 못했습니다. 다시 눌러 주세요.'; }
   }
 };
 /* 저장 메뉴 「전자책으로 발행」: 한 편이든 여러 편이든, 어떤 파일이든 한 권으로. 지금 원고에 글이 있으면 첫 작품으로 넣어 둔다(빼도 됨) */
-$('#pubEpub').onclick = async () => { W.closePops(); const c = W.cur(), d = c && await msDoc(c.id); openEpub(d ? [d] : []); };
+$('#pubEpub').onclick = async () => { W.closePops(); const c = W.cur(), d = c && await attach(await msDoc(c.id)); openEpub(d ? [d] : []); };
 
 /* ================= PDF 파일 (pdfout.js) ================= */
 async function pdfOut(){
@@ -1576,7 +1688,7 @@ $('#dvPdf').onclick = async () => { W.closePops(); if(!W.driveReady()) return; c
 window.addEventListener('keydown', e => {
   const reading = !rd.el.hidden, making = !$('#epubDlg').hidden;
   if(!reading && !making) return;
-  if(e.key === 'Escape'){ if(!$('#drvDlg').hidden) return; e.preventDefault(); e.stopPropagation(); if(making) closeEpub(); else if(rd.el.classList.contains('full')) rdSetFull(false); else rdClose(); return; }
+  if(e.key === 'Escape'){ if(!$('#drvDlg').hidden) return; e.preventDefault(); e.stopPropagation(); if(making){ e.stopImmediatePropagation(); closeEpub(); } else if(rd.el.classList.contains('full')) rdSetFull(false); else rdClose(); return; }
   if(reading && !making && /^f$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); e.stopPropagation(); rdSetFull(!rd.el.classList.contains('full')); return; }
   if(reading && !making && !e.ctrlKey && !e.metaKey && !e.altKey){   // 쪽 넘기기
     const k = e.key, next = k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey), prev = k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey);
@@ -1588,5 +1700,7 @@ window.addEventListener('keydown', e => {
   }
 }, true);
 
-window.__books = {pageMarks, readTextDoc, buildEpub, buildBook, drawCover, coverColors, contrast, readFile, readDocs, pdfPages, buildPages, msDoc, workName, drawWorks, fillMsSelect, same, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
+/* 원본 모양으로 내기(origin.js)가 쓰는 속 부품 */
+const uid = opf => { const id = opf.documentElement.getAttribute('unique-identifier'), es = [...opf.getElementsByTagNameNS('*', 'identifier')]; return es.find(e => e.getAttribute('id') === id) || es[0] || null; };
+window.__books = {_: {epubPkg, resolvePath, spineDoc, BLOCK, bookId, uid, esc, head, paraHtml, packEpub, BLANK, toJpeg}, openEpub, firstLine, pdfCover, pageMarks, readTextDoc, buildEpub, buildBook, drawCover, coverColors, contrast, readFile, readDocs, pdfPages, buildPages, msDoc, workName, drawWorks, fillMsSelect, same, epubBook, pdfBook, epubsToMs, isEpubFile, isBookFile, sniff, readTxt, errText, paraText};
 })();

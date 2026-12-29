@@ -47,7 +47,7 @@ button.ghost{background:transparent;border-color:transparent}
 select,input[type=number],input[type=text],input:not([type]){background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:4px 7px}
 
 #app{display:flex;flex-direction:column;height:100%}
-#drvDlg{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:12px}
+#drvDlg{position:fixed;inset:0;z-index:66;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:12px}
 #drvDlg[hidden]{display:none}
 #drvBox{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);width:min(520px,100%);max-height:min(640px,calc(100dvh - 24px));display:flex;flex-direction:column;overflow:hidden}
 #drvBox header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 6px}
@@ -63,7 +63,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #newBox h2{font-size:15px;margin:0}
 #newBox .hint{padding:0 14px 6px;margin:0;font-size:12.5px;color:var(--muted)}
 #newBox .mi{padding:10px 14px}
-#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.55;z-index:60;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.55;z-index:70;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .icon{width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;background:transparent;border-radius:8px;color:var(--ink);flex:none}
 .icon[aria-expanded="true"]{background:var(--hover)}
 @media (hover:hover){.icon:hover{background:var(--hover)}}   /* 손가락으로 누른 뒤 마우스 올림 색이 남지 않게(휴대폰·태블릿) */
@@ -350,6 +350,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .band-gap{color:var(--muted);font-style:italic}
 /* 시트(오른쪽에서 나오는 창) */
 .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:var(--scrim);padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.sheet.over{z-index:64}
 .sheet-box{background:var(--paper);color:var(--ink);width:min(580px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .sheet-head{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line);flex:none}
 .sheet-head h2{font-size:15px;margin:0;font-weight:600;flex:1}
@@ -568,8 +569,11 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #trDoc .tp.wait:not(.has){background:var(--live);border-radius:4px}
 #trDoc .tp.live .k::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.15em;background:var(--accent);animation:blink 1s steps(2,start) infinite}
 #trDoc .tp.fail .o::after{content:" · 번역 안 됨";font-family:var(--ui);font-size:11px;color:var(--warn);font-style:normal;font-weight:400}
-#trDoc.editing .tp.has .k{outline:none;border-radius:3px;cursor:text}
-#trDoc.editing .tp.has .k:hover,#trDoc.editing .tp.has .k:focus{background:var(--live)}
+#trDoc.editing .k{outline:none;border-radius:3px;cursor:text}
+#trDoc.editing .k:hover,#trDoc.editing .k:focus{background:var(--live)}
+#trDoc.editing .tp:not(.has):not(.wait):not(.s) .k,#trDoc.editing .tp.mine .k{display:block;background:var(--live);min-height:1.9em}
+#trDoc.editing .tp:not(.has):not(.wait) .k:empty::before{content:"여기에 직접 옮겨 쓰기";color:var(--muted);font-family:var(--ui);font-size:.8em;font-weight:400}
+#trDoc.editing .tp.mine .o{display:block;color:var(--muted)}
 #trDoc.editing .tp.ed .k{text-decoration:underline dotted var(--line);text-underline-offset:.3em}
 .tr-end{margin:3em 0 0;padding-top:1.4em;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;font-family:var(--ui);font-size:13px}
 .tr-end button{max-width:48%;text-align:left;white-space:normal;line-height:1.45}
@@ -1034,6 +1038,7 @@ button.danger:disabled{opacity:.4}
     <button id="trEdit" type="button" aria-pressed="false" title="번역문을 눌러 직접 고칩니다. 고친 문단은 다시 번역해도 그대로 둡니다">고치기</button>
     <button id="trGlBtn" type="button" title="이름 표기·말투, 이 장 다시 번역, 남은 분량">표기·설정</button>
     <button id="trMsBtn" type="button" aria-haspopup="true" aria-expanded="false" title="번역문으로 편집할 수 있는 원고를 만듭니다">원고로</button>
+    <button id="trPub" type="button" title="원본의 표지·그림·차례·모양은 그대로 두고 번역문으로 전자책(EPUB)을 만듭니다">발행</button>
   </div>
   <div id="trMsMenu" class="tr-menu" role="menu" hidden>
     <button id="trMsDone" class="mi" type="button" role="menuitem">번역한 장만<small></small></button>
@@ -1110,6 +1115,8 @@ button.danger:disabled{opacity:.4}
         <input id="epTitle" class="ep-in" type="text" autocomplete="off" aria-label="제목">
         <div id="epWorksBox"><h3>작품 <small id="epWorksN" class="hint"></small></h3><ol id="epWorks"></ol></div>
         <p id="epFirstBox"><label class="ai-chk"><input id="epFirst" type="checkbox"> 원고 첫 줄은 제목이라 본문에서 뺍니다</label></p>
+        <p id="epPart" hidden><span id="epPartT" class="hint"></span><br><label class="ai-chk"><input id="epPartIn" type="checkbox"> 번역을 마친 장만 싣기</label></p>
+        <p id="epNeed" hidden><span class="hint">원본 모양으로 내려면 번역할 때 열었던 원본 파일이 필요합니다. 한 번 골라 주면 다음부터는 묻지 않습니다. 고르지 않으면 글만 옮깁니다.</span><br><label for="epOrgIn" id="epOrgDev" class="btnlike" tabindex="0">원본 파일 고르기</label> <button id="epOrgDrv" type="button">드라이브에서 고르기</button></p>
         <p class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF. 여러 개를 한꺼번에 고를 수 있습니다">+ 이 기기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서">+ 드라이브</button> <select id="epAddMs" class="ms-sel" aria-label="원고 목록에서 더하기"></select></p>
       </div>
       <h3>프로필 그림 <small class="hint">표지 아래쪽에 동그랗게 들어갑니다. 드라이브에 연결돼 있으면 내 다른 기기에서도 같은 그림을 씁니다</small></h3>
@@ -1124,7 +1131,7 @@ button.danger:disabled{opacity:.4}
           <p id="epCoverNote" class="hint">무작위 색 바탕에 제목과 프로필 그림만 넣습니다. 「다른 색」을 누르면 색이 바뀝니다. 흑백 전자잉크에서도 글자가 또렷하게 밝기 차이를 크게 둡니다.</p>
         </div>
       </div>
-      <p class="hint">본문은 한 글자도 고치지 않고 그대로 옮깁니다. PDF는 「글로」(소설: 글자 크기를 바꿀 수 있음)와 「쪽 그대로」(그래픽노블·스캔한 책) 가운데 고릅니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.</p>
+      <p id="epNote" class="hint">본문은 한 글자도 고치지 않고 그대로 옮깁니다. PDF는 「글로」(소설: 글자 크기를 바꿀 수 있음)와 「쪽 그대로」(그래픽노블·스캔한 책) 가운데 고릅니다. 장면 구분 별표는 가운데에 놓고 위아래를 한 줄씩 띄웁니다. 글꼴은 정하지 않아 기기에서 고른 글꼴로 보입니다.</p>
       <div id="epDestBox"><h3>저장할 곳</h3>
         <p><span class="seg" role="group" aria-label="저장할 곳"><button class="seg-b" type="button" data-dest="device">이 기기</button><button class="seg-b" type="button" data-dest="drive">구글 드라이브 (LWRITE 폴더)</button></span></p></div>
       <p id="epMsg" class="hint ai-msg" aria-live="polite"></p>
@@ -1139,6 +1146,7 @@ button.danger:disabled{opacity:.4}
   <input id="trIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,.txt,.docx,.hwp,.hwpx,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="coverIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
   <input id="markIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
+  <input id="epOrgIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,application/epub+zip,application/pdf">
   <input id="epAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="ttsAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
@@ -1151,6 +1159,7 @@ button.danger:disabled{opacity:.4}
 <script src="pdfout.js"></script>
 <script src="library.js"></script>
 <script src="books.js"></script>
+<script src="origin.js"></script>
 <script src="tts.js"></script>
 <script src="translate.js"></script>
 <script src="back.js"></script>

@@ -268,13 +268,13 @@ async function flush(){
   }finally{ saving = false; }
   if(dirty) schedule(800);
 }
-async function newMs(title, html, kind){
+async function newMs(title, html, kind, org){   // org: 원본 모양으로 내기의 틀(origin.js)
   await flush();
   const id = newId();
   cur = {id};
   setContent(html || '', title || '');
   dirty = true; await flush();
-  if(kind){ await saveLt(id, {kind}); document.dispatchEvent(new Event('wongo:open')); }  // 글 종류는 새 원고를 만들 때 정한다
+  if(kind || org){ await saveLt(id, Object.assign({}, kind ? {kind} : {}, org ? {org} : {})); document.dispatchEvent(new Event('wongo:open')); }  // 글 종류는 새 원고를 만들 때 정한다
   lsSet('last', id); await refreshList();
   paper.focus();
 }
