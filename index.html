@@ -133,7 +133,7 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 .pop{left:50%;transform:translateX(-50%);border-radius:12px;padding:10px;max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .pop[hidden]{display:none}
 /* 쓸어서 닫기(back.js): 옆으로 쓰는 손짓을 브라우저가 가져가지 않게 */
-.pop,.sheet,.tr-menu,#newDlg,#drvDlg{touch-action:pan-y pinch-zoom}
+.pop,.sheet,#newDlg,#drvDlg{touch-action:pan-y pinch-zoom}
 #popScrim,.sheet-head{touch-action:none}
 #fmtPop,#modePop{width:min(340px,calc(100vw - 24px))}
 .pop > .mh:first-of-type{padding-right:40px;font-size:14px}
@@ -540,55 +540,50 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #trHead{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px 8px 16px;border-bottom:1px solid var(--line);background:var(--chrome);font-size:13px}
 .tr-badge{flex:none;font-size:11.5px;color:var(--accent-ink);background:var(--accent);border-radius:9px;padding:1px 9px}
 #trName{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#trInfo{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
-#trBar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--chrome);font-size:13px;overflow-x:auto;scrollbar-width:none}
-#trBar::-webkit-scrollbar{display:none}
-#trBar > *{flex:none}
-#trCh{max-width:min(46vw,300px);min-height:32px;font-size:13px}
-#trBar button,#trFoot button,#trClose{font-family:var(--ui);font-size:13px;min-height:32px}
-#trBar .seg-b{font-size:13px;padding:4px 10px}
-.tr-fs{display:flex;gap:4px}
-.tr-br{display:none}
-.tr-fs button{min-width:38px}
-#trEdit[aria-pressed="true"],#trAll[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.tr-menu{position:fixed;z-index:5;left:50% !important;top:50% !important;right:auto !important;bottom:auto !important;transform:translate(-50%,-50%);background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 0 0 100vmax var(--scrim);padding:10px;width:min(320px,calc(100vw - 24px))}
-.tr-menu[hidden]{display:none}
-.tr-menu .mi:disabled{opacity:.45;cursor:default}
-#trScroll{flex:1;min-height:0;overflow:auto;padding:0 20px;outline:none;overscroll-behavior:contain}
-#trDoc{max-width:720px;margin:0 auto;padding:36px 0 60px;font-family:var(--font,var(--serif));font-size:var(--fs,16px);line-height:var(--lh,1.9);text-align:justify;word-break:var(--wb,normal);overflow-wrap:break-word;-webkit-user-select:text;user-select:text}
-#trDoc p{margin:0;min-height:1em}
-#trDoc.indent .tp:not(.c):not(.s) p{text-indent:1em}
-#trDoc .o:lang(en){hyphens:auto;-webkit-hyphens:auto}
-#trDoc .tp.c p{font-weight:700;font-size:1.2em;margin:1.4em 0 .7em;text-align:left;text-indent:0;line-height:1.5}
-#trDoc .tp.s p{text-align:center;text-indent:0;margin:.5em 0}
-#trDoc.v-tr .tp.has .o,#trDoc.v-tr .tp:not(.has) .k,#trDoc.v-both .tp:not(.has) .k,#trDoc.v-src .k{display:none}
-#trDoc.v-tr .tp:not(.has):not(.s) .o{color:var(--muted)}
-#trDoc.v-both .tp:not(.s){margin-bottom:.9em}
-#trDoc.v-both .tp.has .o{color:var(--muted);font-size:.86em;line-height:1.65;margin-top:.15em}
-#trDoc.v-both .tp.c.has .o{font-size:.8em;margin-top:-.4em}
-#trDoc .tp.wait:not(.has){background:var(--live);border-radius:4px}
-#trDoc .tp.live .k::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.15em;background:var(--accent);animation:blink 1s steps(2,start) infinite}
-#trDoc .tp.fail .o::after{content:" · 번역 안 됨";font-family:var(--ui);font-size:11px;color:var(--warn);font-style:normal;font-weight:400}
-#trDoc.editing .k{outline:none;border-radius:3px;cursor:text}
-#trDoc.editing .k:hover,#trDoc.editing .k:focus{background:var(--live)}
-#trDoc.editing .tp:not(.has):not(.wait):not(.s) .k,#trDoc.editing .tp.mine .k{display:block;background:var(--live);min-height:1.9em}
-#trDoc.editing .tp:not(.has):not(.wait) .k:empty::before{content:"여기에 직접 옮겨 쓰기";color:var(--muted);font-family:var(--ui);font-size:.8em;font-weight:400}
-#trDoc.editing .tp.mine .o{display:block;color:var(--muted)}
-#trDoc.editing .tp.ed .k{text-decoration:underline dotted var(--line);text-underline-offset:.3em}
-.tr-end{margin:3em 0 0;padding-top:1.4em;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;font-family:var(--ui);font-size:13px}
-.tr-end button{max-width:48%;text-align:left;white-space:normal;line-height:1.45}
-.tr-end .next{text-align:right;margin-left:auto}
-.tr-end small{display:block;color:var(--muted);font-size:11.5px}
-#trFoot{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--line);background:var(--chrome);font-size:12.5px;flex-wrap:wrap}
+#trClose{min-height:32px;font-size:13px}
+.lnk{border:0;background:transparent;color:var(--accent);font-size:12.5px;padding:6px 4px;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#trScroll{flex:1;min-height:0;overflow:auto;padding:0 16px;outline:none;overscroll-behavior:contain}
+#trBody{max-width:640px;margin:0 auto;padding:14px 0 40px}
+#trBody > p{margin:0 0 6px}
+#trInfo{padding:0;font-variant-numeric:tabular-nums}
+#trEveryBox{padding:8px 0 4px;font-size:14px}
+#trList{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.trc{border-bottom:1px solid var(--line)}
+.trc-l{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 2px;border:0;border-radius:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.trc-l input,.trc-l i{flex:none;width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.trc-l i{font-style:normal;font-weight:700;line-height:20px;text-align:center;color:var(--accent)}
+.trc-t{flex:1;min-width:0}
+.trc-t b{display:block;font-weight:500;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.trc-t small{display:block;color:var(--muted);font-size:12px;line-height:1.4}
+.trc-s{flex:none;max-width:40%;color:var(--muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.trc-s.now{color:var(--accent)}
+.trc-x{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 12px 34px}
+.trc-x button{font-size:13px;min-height:34px}
+.tr-links{display:flex;gap:16px;margin-top:14px!important}
+#trFoot{flex:none;display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line);background:var(--chrome);font-size:13px}
 #trStat{flex:1 1 120px;min-width:0;color:var(--muted);line-height:1.45}
 #trStat.err{color:var(--warn)}
 #trStat.busy{color:var(--accent)}
-.tr-nav{display:flex;gap:4px}
-.tr-nav button{min-width:40px;font-size:16px!important}
+#trFoot button{flex:none;min-height:38px;font-size:14px}
+#trGo{min-width:88px}
+#trGo:disabled{opacity:.45;cursor:default}
+#cutDlg{z-index:71}
+#cutList details{border-top:1px solid var(--line);padding:4px 0}
+#cutList summary{display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer;font-size:14px}
+#cutList summary small{color:var(--muted);flex:1}
+#cutList ol{list-style:none;margin:0;padding:0 0 8px}
+#cutList li{display:flex;align-items:flex-start;gap:10px;padding:4px 0;font-size:13px;line-height:1.5}
+#cutList li span{flex:1;min-width:0;overflow-wrap:anywhere}
+#cutList li .lnk{flex:none;padding:0 4px;min-height:24px}
+#cutList li.ok{color:var(--muted)}
+#cutList li small{flex:none;color:var(--muted)}
+#outlineSec #olCut{display:block;font-size:12px;color:var(--muted);padding:6px 8px}
+#outlineSec #olCut[hidden]{display:none}
+#reader.over{z-index:62}
 #trDlg{z-index:70}
 /* 전체 화면으로 읽기: 위·아래 띠를 숨기고 글만. 글을 누르면 띠가 잠깐 글 위로(peek) */
-#trFull .on-on,#trReader.full #trFull .on-off,#rdFull .on-on,#reader.full #rdFull .on-off{display:none}
-#trReader.full #trFull .on-on,#reader.full #rdFull .on-on{display:block}
+#rdFull .on-on,#reader.full #rdFull .on-off{display:none}
+#reader.full #rdFull .on-on{display:block}
 #reader.full #rdHead{display:none}
 #reader.full.peek #rdHead{display:flex;position:absolute;top:0;left:0;right:0;z-index:6;box-shadow:0 2px 14px rgba(0,0,0,.12);padding-top:calc(8px + env(safe-area-inset-top,0px))}
 #reader.full #rdDoc{padding-top:max(28px,env(safe-area-inset-top,0px))}
@@ -603,22 +598,9 @@ select,input[type=number],input[type=text],input:not([type]){background:var(--pa
 #reader.paged #rdDoc .pa{break-after:column}
 #reader.paged #rdDoc.pdf{display:flex;align-items:center;flex-wrap:nowrap;max-width:none;width:max-content;height:100%;margin:0;padding:0}
 #reader.paged .pdf-page{flex:none;box-shadow:0 1px 8px rgba(0,0,0,.2)}
-/* 번역 모드도 쪽 넘기기 */
-#trReader.paged #trScroll{overflow:hidden;padding:0;touch-action:none;overscroll-behavior:none;position:relative}
 .pg-spacer{position:absolute;left:0;top:0;height:1px;pointer-events:none;visibility:hidden}
-#trReader.paged #trDoc{max-width:none;width:var(--pg-w,auto);height:var(--pg-h,auto);margin:var(--pg-t,24px) 0 0 var(--pg-m,20px);padding:0;column-width:var(--pg-w,auto);column-gap:var(--pg-gap,40px);column-fill:auto}
-#trReader.paged #trDoc .tp.c{break-after:avoid}
-#trReader.paged .tr-end{break-inside:avoid}
-#trReader.full #trHead,#trReader.full #trBar,#trReader.full #trFoot,#trReader.full #trMsMenu{display:none}
-#trReader.full.peek #trHead,#trReader.full.peek #trFoot{display:flex;position:absolute;left:0;right:0;z-index:6;box-shadow:0 2px 14px rgba(0,0,0,.12)}
-#trReader.full.peek #trHead{top:0;padding-top:calc(8px + env(safe-area-inset-top,0px))}
-#trReader.full.peek #trFoot{bottom:0;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
-#trReader.full #trScroll{cursor:default}
-#trReader.full:not(.paged) #trDoc{padding-top:max(28px,env(safe-area-inset-top,0px))}
-#trMini{display:none;position:absolute;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:5;font:11.5px var(--ui);color:var(--accent);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:2px 9px;pointer-events:none;opacity:.85}
-#trReader.full.busy:not(.peek) #trMini{display:block}
 #trGl{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--paper);font:13px/1.6 var(--ui);resize:vertical;text-align:left}
-@media (max-width:620px){ #trHead{gap:8px;padding-left:12px} #trInfo{font-size:12px} #trBar{flex-wrap:wrap;row-gap:6px} #trCh{flex:1 1 120px;min-width:0;max-width:none} #trBar .tr-br{display:block;flex:0 0 100%;height:0} #trScroll{padding:0 16px} #trDoc{padding-top:24px} #trFoot{gap:6px} }
+@media (max-width:620px){ #trHead{gap:8px;padding-left:12px} }
 /* ---------- 읽기 모드 · EPUB 만들기 · PDF(인쇄) ---------- */
 #reader{position:fixed;inset:0;z-index:60;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #reader[hidden]{display:none}
@@ -800,12 +782,14 @@ button.danger:disabled{opacity:.4}
     <div class="pks step2" data-for="device" hidden>
       <label id="importBtn" for="fileIn" class="mi pk" role="menuitem" tabindex="0" title="고칩니다 — HWP·HWPX·DOCX·TXT·EPUB·PDF, 원고 백업(.json). 여러 파일도 한꺼번에"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4L8.5 19.5l-5 1 1-5z"/><path d="m12 8 4 4"/></svg></i>편집</label>
       <label id="readBtn" for="readIn" class="mi pk" role="menuitem" tabindex="0" title="보기만 합니다 — HWP·HWPX·DOCX·TXT·PDF·EPUB"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg></i>읽기</label>
-      <label id="trBtn" for="trIn" class="mi pk" role="menuitem" tabindex="0" title="외국어 책을 한국어로 옮기며 읽습니다 — EPUB·PDF·TXT·DOCX"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</label>
+      <label id="trBtn" for="trIn" class="mi pk" role="menuitem" tabindex="0" title="외국어 책에서 장을 골라 한국어로 옮깁니다 — EPUB·PDF·TXT·DOCX"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</label>
+      <label id="cvBtn" for="cvIn" class="mi pk" role="menuitem" tabindex="0" title="파일을 바로 전자책(EPUB)으로 만듭니다 — PDF·EPUB·HWP·HWPX·DOCX·TXT"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h13M14.5 5l3.5 3.5-3.5 3.5M19 15.5H6M9.5 12L6 15.5 9.5 19"/></svg></i>변환</label>
     </div>
     <div class="pks step2" data-for="drive" hidden>
       <button id="opDrive" class="mi pk" role="menuitem" title="고칩니다 — HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서, 원고 백업(.json)"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4L8.5 19.5l-5 1 1-5z"/><path d="m12 8 4 4"/></svg></i>편집</button>
       <button id="readDrive" class="mi pk" role="menuitem" title="보기만 합니다 — HWP·HWPX·DOCX·TXT·PDF·EPUB와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg></i>읽기</button>
-      <button id="trDrive" class="mi pk" role="menuitem" title="외국어 책을 한국어로 옮기며 읽습니다 — EPUB·PDF·TXT·DOCX와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</button>
+      <button id="trDrive" class="mi pk" role="menuitem" title="외국어 책에서 장을 골라 한국어로 옮깁니다 — EPUB·PDF·TXT·DOCX와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M7.5 4v2M10 6c-.8 3.5-3 6-6.5 7.5M5 9c1 2 2.8 3.5 5 4.5"/><path d="m12 20 4-9.5L20 20M13.3 17h5.4"/></svg></i>번역</button>
+      <button id="cvDrive" class="mi pk" role="menuitem" title="파일을 바로 전자책(EPUB)으로 만듭니다 — PDF·EPUB·HWP·HWPX·DOCX·TXT와 구글 문서"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h13M14.5 5l3.5 3.5-3.5 3.5M19 15.5H6M9.5 12L6 15.5 9.5 19"/></svg></i>변환</button>
     </div>
     <div id="libBox" hidden>
       <hr>
@@ -851,7 +835,7 @@ button.danger:disabled{opacity:.4}
       </section>
       <section id="outlineSec" hidden>
         <div class="side-head"><button id="olToggle" class="side-tg" type="button" aria-expanded="false" aria-controls="outline"><h2>장면</h2><span id="olCount" class="n"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
-        <ul id="outline" hidden></ul>
+        <ul id="outline" hidden></ul><button id="olCut" class="lnk" type="button" hidden></button>
       </section>
     </aside>
     <div id="backdrop"></div>
@@ -1028,48 +1012,36 @@ button.danger:disabled{opacity:.4}
   <div id="rdScroll" tabindex="0"><div id="rdDoc"></div></div>
 </div>
 
-<div id="trReader" class="paged" hidden role="dialog" aria-modal="true" aria-labelledby="trName">
-  <header id="trHead"><span class="tr-badge">번역 모드</span><b id="trName"></b><span id="trInfo"></span><button id="trFull" class="icon" type="button" aria-pressed="false" aria-label="전체 화면으로 읽기" title="전체 화면으로 읽기 (F)"><svg class="on-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="on-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button><button id="trClose" type="button">닫기</button></header>
-  <div id="trBar">
-    <select id="trCh" aria-label="차례"></select>
-    <span class="seg" role="group" aria-label="보기"><button class="seg-b" type="button" data-v="tr" title="번역문만. 아직 옮기지 않은 문단은 원문을 흐리게">번역</button><button class="seg-b" type="button" data-v="both" title="번역문 아래에 원문">대조</button><button class="seg-b" type="button" data-v="src" title="원문만">원문</button></span>
-    <span class="tr-br" aria-hidden="true"></span>
-    <span class="tr-fs" role="group" aria-label="글자 크기"><button id="trSm" type="button" aria-label="글자 작게">가−</button><button id="trLg" type="button" aria-label="글자 크게">가+</button></span>
-    <button id="trEdit" type="button" aria-pressed="false" title="번역문을 눌러 직접 고칩니다. 고친 문단은 다시 번역해도 그대로 둡니다">고치기</button>
-    <button id="trGlBtn" type="button" title="이름 표기·말투, 이 장 다시 번역, 남은 분량">표기·설정</button>
-    <button id="trMsBtn" type="button" aria-haspopup="true" aria-expanded="false" title="번역문으로 편집할 수 있는 원고를 만듭니다">원고로</button>
-    <button id="trPub" type="button" title="원본의 표지·그림·차례·모양은 그대로 두고 번역문으로 전자책(EPUB)을 만듭니다">발행</button>
+<div id="trReader" hidden role="dialog" aria-modal="true" aria-labelledby="trName">
+  <header id="trHead"><span class="tr-badge">번역</span><b id="trName"></b><button id="trClose" class="ghost" type="button">닫기</button></header>
+  <div id="trScroll" tabindex="0">
+    <p id="trWait" class="rd-wait"></p>
+    <div id="trBody" hidden>
+      <p id="trInfo" class="hint"></p>
+      <p id="trEveryBox"><label class="ai-chk"><input id="trEvery" type="checkbox"> 모두 고르기</label></p>
+      <ol id="trList"></ol>
+      <p class="tr-links"><button id="trCutBtn" class="lnk" type="button" hidden></button><button id="trGlBtn" class="lnk" type="button">이름 표기</button></p>
+    </div>
   </div>
-  <div id="trMsMenu" class="tr-menu" role="menu" hidden>
-    <button id="trMsDone" class="mi" type="button" role="menuitem">번역한 장만<small></small></button>
-    <button id="trMsAll" class="mi" type="button" role="menuitem">책 전체<small>아직 번역하지 않은 곳은 원문 그대로</small></button>
-  </div>
-  <div id="trScroll" tabindex="0"><div id="trDoc" class="v-tr"></div></div>
-  <div id="trMini" aria-hidden="true">번역 중</div>
-  <footer id="trFoot">
-    <span id="trStat" aria-live="polite"></span>
-    <button id="trAct" type="button" hidden></button>
-    <button id="trAll" type="button" aria-pressed="false" title="지금 장 다음부터 책 끝까지 차례로 번역합니다(이 화면을 열어 둔 동안)">끝까지 번역</button>
-    <span class="tr-nav"><button id="trPrev" type="button" aria-label="앞 장">‹</button><button id="trNext" type="button" aria-label="다음 장">›</button></span>
-  </footer>
+  <footer id="trFoot"><span id="trStat" aria-live="polite"></span><button id="trAct" type="button" hidden></button><button id="trGo" class="primary" type="button" disabled>번역</button></footer>
 </div>
 
 <div id="trDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="trDlgH">
   <div class="sheet-box">
-    <header class="sheet-head"><h2 id="trDlgH">번역 표기·설정</h2><button id="trDlgClose" class="ghost" type="button">닫기</button></header>
+    <header class="sheet-head"><h2 id="trDlgH">이름 표기</h2><button id="trDlgClose" class="ghost" type="button">닫기</button></header>
     <div class="sheet-body ai-body">
-      <h3>이름 표기와 말투</h3>
-      <textarea id="trGl" rows="10" spellcheck="false" aria-label="이름 표기와 말투"></textarea>
-      <p class="hint">한 줄에 하나씩 「원어 = 한국어」로 적습니다(예: Darcy = 다아시, 말투: 엘리자베스→다아시 = 존댓말). 번역할 때마다 AI가 처음 나온 이름을 보태고, 여기서 고치면 다음 대목부터 따릅니다.</p>
-      <h3>이 장</h3>
-      <p><button id="trRedo" type="button">이 장 다시 번역</button></p>
-      <p class="hint">표기를 고친 뒤 누르면 지금 장을 처음부터 다시 옮깁니다. 직접 고친 문단은 그대로 둡니다.</p>
-      <h3>남은 분량</h3>
-      <p id="trLeft"></p>
-      <p class="hint">번역은 설정(톱니바퀴) → lightning의 Gemini 키와 모델로 합니다. 무료 등급은 보낸 글을 구글이 제품 개선에 쓸 수 있고, 하루에 부를 수 있는 횟수가 정해져 있습니다(Flash-Lite가 가장 넉넉함). 번역한 문단은 이 기기에 보관되어, 같은 책을 다시 열면 이어집니다.</p>
-      <h3>이 책 지우기</h3>
-      <p><button id="trForget" type="button">이 기기에 보관한 이 책과 번역 지우기</button></p>
-      <p id="trDlgMsg" class="hint ai-msg" aria-live="polite"></p>
+      <textarea id="trGl" rows="12" spellcheck="false" aria-label="이름 표기와 말투"></textarea>
+      <p class="hint">앞 장과 뒤 장에서 이름을 똑같이 적도록 AI가 저절로 모으는 목록입니다. 손대지 않아도 됩니다. 표기를 바꾸고 싶으면 「Darcy = 다아시」처럼 고치세요. 다음에 옮기는 장부터 따릅니다.</p>
+    </div>
+  </div>
+</div>
+
+<div id="cutDlg" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="cutH">
+  <div class="sheet-box">
+    <header class="sheet-head"><h2 id="cutH">뺀 글</h2><button id="cutClose" class="ghost" type="button">닫기</button></header>
+    <div id="cutBody" class="sheet-body ai-body">
+      <p class="hint">자동편집에서 뺀 글입니다. 「되살리기」를 누르면 있던 자리로 돌아갑니다.</p>
+      <div id="cutList"></div>
     </div>
   </div>
 </div>
@@ -1115,9 +1087,8 @@ button.danger:disabled{opacity:.4}
         <input id="epTitle" class="ep-in" type="text" autocomplete="off" aria-label="제목">
         <div id="epWorksBox"><h3>작품 <small id="epWorksN" class="hint"></small></h3><ol id="epWorks"></ol></div>
         <p id="epFirstBox"><label class="ai-chk"><input id="epFirst" type="checkbox"> 원고 첫 줄은 제목이라 본문에서 뺍니다</label></p>
-        <p id="epPart" hidden><span id="epPartT" class="hint"></span><br><label class="ai-chk"><input id="epPartIn" type="checkbox"> 번역을 마친 장만 싣기</label></p>
-        <p id="epNeed" hidden><span class="hint">원본 모양으로 내려면 번역할 때 열었던 원본 파일이 필요합니다. 한 번 골라 주면 다음부터는 묻지 않습니다. 고르지 않으면 글만 옮깁니다.</span><br><label for="epOrgIn" id="epOrgDev" class="btnlike" tabindex="0">원본 파일 고르기</label> <button id="epOrgDrv" type="button">드라이브에서 고르기</button></p>
-        <p class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF. 여러 개를 한꺼번에 고를 수 있습니다">+ 이 기기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서">+ 드라이브</button> <select id="epAddMs" class="ms-sel" aria-label="원고 목록에서 더하기"></select></p>
+        <div id="epShape" hidden><h3>모양</h3><p><span id="epShapeSeg" class="seg" role="group" aria-label="전자책 모양"></span></p><p id="epShapeH" class="hint"></p><p><button id="epCut" class="lnk" type="button" hidden></button></p></div>
+        <p id="epAdd" class="ep-add"><label for="epAddIn" id="epAddDev" class="btnlike" tabindex="0" title="HWP·HWPX·DOCX·TXT·EPUB·PDF. 여러 개를 한꺼번에 고를 수 있습니다">+ 이 기기</label> <button id="epAddDrv" type="button" title="HWP·HWPX·DOCX·TXT·EPUB·PDF와 구글 문서">+ 드라이브</button> <select id="epAddMs" class="ms-sel" aria-label="원고 목록에서 더하기"></select></p>
       </div>
       <h3>프로필 그림 <small class="hint">표지 아래쪽에 동그랗게 들어갑니다. 드라이브에 연결돼 있으면 내 다른 기기에서도 같은 그림을 씁니다</small></h3>
       <div class="ep-mark"><canvas id="epMarkCv" width="128" height="128" aria-label="프로필 그림" hidden></canvas><label for="markIn" id="epMarkPick" class="btnlike" tabindex="0">그림 고르기</label><button id="epMarkDel" type="button" hidden>빼기</button></div>
@@ -1144,9 +1115,9 @@ button.danger:disabled{opacity:.4}
   <input id="fileIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple>
   <input id="readIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".hwp,.hwpx,.docx,.txt,.pdf,.epub,application/pdf,application/epub+zip,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="trIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,.txt,.docx,.hwp,.hwpx,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <input id="cvIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".pdf,.epub,.hwp,.hwpx,.docx,.txt,application/pdf,application/epub+zip,application/x-hwp,application/haansofthwp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
   <input id="coverIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
   <input id="markIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept="image/*">
-  <input id="epOrgIn" type="file" class="vh" tabindex="-1" aria-hidden="true" accept=".epub,.pdf,application/epub+zip,application/pdf">
   <input id="epAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
   <input id="ttsAddIn" type="file" class="vh" tabindex="-1" aria-hidden="true" multiple accept=".hwp,.hwpx,.docx,.txt,.epub,.pdf,application/epub+zip,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
 </div>
@@ -1159,6 +1130,7 @@ button.danger:disabled{opacity:.4}
 <script src="pdfout.js"></script>
 <script src="library.js"></script>
 <script src="books.js"></script>
+<script src="autoedit.js"></script>
 <script src="origin.js"></script>
 <script src="tts.js"></script>
 <script src="translate.js"></script>

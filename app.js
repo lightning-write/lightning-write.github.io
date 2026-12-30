@@ -268,15 +268,33 @@ async function flush(){
   }finally{ saving = false; }
   if(dirty) schedule(800);
 }
-async function newMs(title, html, kind, org){   // org: 원본 모양으로 내기의 틀(origin.js)
+async function newMs(title, html, kind, more){   // more: 이 기기의 기록에만 더 적을 것(자동편집에서 뺀 글 cut)
   await flush();
   const id = newId();
   cur = {id};
   setContent(html || '', title || '');
   dirty = true; await flush();
-  if(kind || org){ await saveLt(id, Object.assign({}, kind ? {kind} : {}, org ? {org} : {})); document.dispatchEvent(new Event('wongo:open')); }  // 글 종류는 새 원고를 만들 때 정한다
+  if(more) await DB.update(id, r => r ? Object.assign({}, r, more) : undefined);
+  if(kind) await saveLt(id, {kind});
+  if(kind || more) document.dispatchEvent(new Event('wongo:open'));  // 글 종류는 새 원고를 만들 때 정한다
   lsSet('last', id); await refreshList();
   paper.focus();
+}
+/* 화면을 바꾸지 않고 원고 만들기·고치기(translate.js가 옮긴 장을 쌓는다). fn(본문 요소)이 거짓을 돌려주면 저장하지 않는다 */
+async function addMs(title, html){
+  const id = newId(), d = document.createElement('div'); d.innerHTML = html;
+  await DB.put({id, title, html, chars: d.textContent.length, updatedAt: Date.now(), lt: null, dirty: true, fileId: null, rev: null});
+  await refreshList(); Drive.soon(4000);
+  return id;
+}
+async function editMs(id, fn){
+  if(cur && cur.id === id){ if(fn(paper) !== false){ onEdit(); await flush(); } return true; }
+  const r = await DB.get(id); if(!r || r.deleted || r.trashed) return false;
+  const d = document.createElement('div'); d.innerHTML = r.html || '';
+  if(fn(d) === false) return true;
+  await DB.update(id, x => x ? Object.assign({}, x, {html: d.innerHTML, chars: d.textContent.length, updatedAt: Date.now(), dirty: true}) : undefined);
+  await refreshList(); Drive.soon(4000);
+  return true;
 }
 /* ---------- 휴지통 ---------- */
 const TRASH_DAYS = 30;
@@ -1231,11 +1249,21 @@ $('#selSizeReset').onclick = () => {
 };
 
 
+/* 글만 있는 TXT에서도 장이 구분되게, 장 제목(서식)의 위는 두 줄·아래는 한 줄 띄운다. 이미 띄어 있으면 그대로 */
+function txtLines(paras){
+  const out = [], blank = n => { let k = 0; while(k < out.length && !out[out.length - 1 - k].trim()) k++; if(out.length) for(; k < n; k++) out.push(''); };
+  paras.forEach((p, i) => {
+    const t = p.runs.map(r => r.t).join(''), was = i && paras[i - 1].chap;
+    if(p.chap && t.trim()) blank(was ? 1 : 2); else if(was && t.trim()) blank(1);
+    out.push(t);
+  });
+  return out;
+}
 /* 형식마다 {name, blob, mime}을 만든다. 이 기기 저장과 드라이브 저장이 같은 것을 쓴다 (전자책·PDF는 books.js) */
 const makers = {
   hwpx: async () => ({name: fileBase() + '.hwpx', blob: new Blob([await hwpxBlob()], {type: 'application/hwp+zip'})}),
   docx: async () => ({name: fileBase() + '.docx', blob: new Blob([await docxBlob(paragraphs(paper), {px: prefs.fs, lh: prefs.lh, indent: prefs.indent, ls: prefs.ls, font: curFont().dataset.w, fontKo: curFont().dataset.wk})], {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}),
-  txt: async () => ({name: fileBase() + '.txt', blob: new Blob(['\uFEFF' + paragraphs(paper).map(p => p.runs.map(r => r.t).join('')).join('\r\n')], {type: 'text/plain'})})
+  txt: async () => ({name: fileBase() + '.txt', blob: new Blob(['\uFEFF' + txtLines(paragraphs(paper)).join('\r\n')], {type: 'text/plain'})})
 };
 const KIND_LABEL = {hwpx: '한글 파일', docx: '워드 파일', txt: '텍스트', epub: '전자책', pdf: 'PDF'};
 async function saveTo(dest, kind, out){
@@ -1569,7 +1597,7 @@ const Drive = (() => {
   };
   /* ---- 드라이브에서 파일 열기: 드라이브 전체를 읽기 전용으로 훑어 HWP·HWPX·TXT·백업(.json)을 보여 준다 ---- */
   const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import', pickCb = null;   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: 전자책·오디오북에 작품으로 더하기(pickCb가 받음), translate: 번역 모드, mat: 스토밍 자료(글·그림, pickCb가 받음)
+  let ro = null, pickFiles = null, pickBusy = false, pickMode = 'import', pickCb = null;   // import: 원고로 불러오기, read: 읽기 모드로 보기, convert: 전자책·오디오북에 작품으로 더하기(pickCb가 받음), epub: 바로 전자책으로 변환, translate: 번역 모드, mat: 스토밍 자료(글·그림, pickCb가 받음)
   const GDOC = 'application/vnd.google-apps.document', DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const savedRo = lsGet('ro', null);
   if(savedRo && savedRo.exp > Date.now()) ro = savedRo;
@@ -1577,10 +1605,10 @@ const Drive = (() => {
   const isImg = f => /^image\//.test(f.mimeType || '') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || '');
   const okExt = f => pickMode === 'mat' ? (f.mimeType === GDOC || isImg(f) || /\.(hwp|hwpx|docx|txt|md|pdf|epub)$/i.test(f.name || ''))
     : pickMode === 'read' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|pdf|epub)$/i.test(f.name || ''))
-    : pickMode === 'convert' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf)$/i.test(f.name || ''))
+    : pickMode === 'convert' || pickMode === 'epub' ? (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf)$/i.test(f.name || ''))
     : pickMode === 'translate' ? (f.mimeType === GDOC || /\.(epub|pdf|txt|docx|hwp|hwpx)$/i.test(f.name || ''))
     : (f.mimeType === GDOC || /\.(hwp|hwpx|docx|txt|epub|pdf|json)$/i.test(f.name || ''));
-  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 작품 더하기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서'], mat: ['드라이브에서 자료 붙이기', '글 파일·그림']};
+  const MODE_TXT = {import: ['드라이브에서 열기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], read: ['드라이브에서 읽기', 'HWP·HWPX·DOCX·TXT·PDF·EPUB·구글 문서'], convert: ['드라이브에서 작품 더하기', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], epub: ['드라이브에서 전자책으로 변환', 'HWP·HWPX·DOCX·TXT·EPUB·PDF·구글 문서'], translate: ['드라이브에서 번역할 책', 'EPUB·PDF·TXT·DOCX·구글 문서'], mat: ['드라이브에서 자료 붙이기', '글 파일·그림']};
   const dlg = $('#drvDlg'), dlgList = $('#drvList'), dlgMsg = $('#drvMsg'), dlgQ = $('#drvQ');
   const fmtSize = n => { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
   const fmtDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
@@ -1629,6 +1657,7 @@ const Drive = (() => {
       if(mode === 'mat'){ if(cb) await cb([file]); }
       else if(mode === 'read') await window.__books.readFile(file, f.name);
       else if(mode === 'convert'){ if(cb) await cb([file]); }
+      else if(mode === 'epub') await window.__books.convert(file);
       else if(mode === 'translate') await window.__tr.openFile(file);
       else await importFiles([file], 'drive');
     }catch(e){ dlgMsg.textContent = e.code === 'network' ? '인터넷에 연결되어 있지 않습니다.' : e.code === 'http' && e.status === 403 ? '이 파일은 받을 수 없습니다 (구글 문서는 10MB까지).' : '파일을 가져오지 못했습니다.'; }
@@ -1652,6 +1681,7 @@ const Drive = (() => {
   $('#opDrive').onclick = () => setTimeout(() => pick('import'), 0);
   $('#readDrive').onclick = () => setTimeout(() => pick('read'), 0);
   $('#trDrive').onclick = () => setTimeout(() => pick('translate'), 0);
+  $('#cvDrive').onclick = () => setTimeout(() => pick('epub'), 0);
   if(!CID) for(const id of ['opDrv', 'svDrv', 'epAddDrv', 'ttsAddDrv']) $('#' + id).hidden = true;
   /* 읽기 전용 권한: 한 시간 동안 이 기기에 기억해 둔다 */
   async function roAsk(){
@@ -1863,7 +1893,7 @@ $('#installBtn').onclick = async () => { if(!installEvt) return; installEvt.prom
 window.addEventListener('appinstalled', () => { $('#installRow').hidden = true; });
 
 /* ---------- 시작 ---------- */
-window.__wongo = {newMs, parasToHtml, download, saveTo, driveReady, fileBase, titleVal, setSave, importErrors, paragraphs, DB, Drive, flush, cur: () => cur, onEdit, notice, toast, outline, refreshList, prefs, savePrefs, narrow, closePops, parkCaret, unparkCaret, chapRe, sceneRe, numRe, saveLt, mergeLt};
+window.__wongo = {newMs, openMs, addMs, editMs, parasToHtml, download, saveTo, driveReady, fileBase, titleVal, setSave, importErrors, paragraphs, DB, Drive, flush, cur: () => cur, onEdit, notice, toast, outline, refreshList, prefs, savePrefs, narrow, closePops, parkCaret, unparkCaret, chapRe, sceneRe, numRe, saveLt, mergeLt};
 (async function boot(){
   applyPrefs();
   if(narrow()) drawer(false);

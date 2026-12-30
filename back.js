@@ -9,16 +9,14 @@ const full = s => () => !$(s).hidden && $(s).classList.contains('full');
 const sheet = (id, x) => ({el: '#' + id, box: '#' + id + ' .sheet-box', open: shown('#' + id), close: press(x)});
 const pop = id => ({el: '#' + id, box: '#' + id, open: shown('#' + id), close: press('#' + id + ' .pop-x')});
 const LAYERS = [
-  sheet('trDlg', '#trDlgClose'),
-  {el: '#trMsMenu', box: '#trMsMenu', open: () => !$('#trReader').hidden && !$('#trMsMenu').hidden, close: press('#trMsBtn')},
+  sheet('cutDlg', '#cutClose'), sheet('trDlg', '#trDlgClose'),
   {el: '#drvDlg', box: '#drvDlg > div', open: shown('#drvDlg'), close: press('#drvClose')},
   {el: '#newDlg', box: '#newBox', open: shown('#newDlg'), close: press('#newClose')},
   sheet('epubDlg', '#epClose'), sheet('ttsDlg', '#ttsClose'),
   sheet('tidyDlg', '#tidyClose'), sheet('fragDlg', '#fragClose'), sheet('stormDlg', '#stormClose'), sheet('aiDlg', '#aiClose'),
-  {el: '#trReader', open: full('#trReader'), close: press('#trFull')},
-  {el: '#trReader', open: shown('#trReader'), close: press('#trClose')},
   {el: '#reader', open: full('#reader'), close: press('#rdFull')},
   {el: '#reader', open: shown('#reader'), close: press('#rdClose')},
+  {el: '#trReader', open: shown('#trReader'), close: press('#trClose')},
   ...[...document.querySelectorAll('.pop')].map(p => pop(p.id)),
   {el: '#app', open: () => $('#app').classList.contains('drawer'), close: press('#backdrop')}
 ];
